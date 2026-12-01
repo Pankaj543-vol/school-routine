@@ -85,8 +85,10 @@ const A=id=>S.assigns.find(a=>a.id===id);
 const code=t=>t?(t.code||t.name.split(/\s+/).map(w=>w[0]).join('').toUpperCase()):'?';
 const maxP=()=>Math.max(...S.days.map(d=>d.p));
 const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
+const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
+const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
@@ -202,6 +204,15 @@ async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.m
   const md=Math.round(+r[4]);assigns.push({id:uid(),tid:t.id,secs,sub,pw,md:md>0?md:1})});
  xlPrev={teachers,assigns,errs};render()}
 
+/* ---------- 1A. SECTION PERIODS (last period per section) ---------- */
+function vSecP(){return `<h2>Section Periods</h2><p class="hint">কোন ক্লাস রোজ কত নম্বর পিরিয়ড পর্যন্ত হয়, লিখুন। ফাঁকা রাখলে স্কুলের পুরো পিরিয়ড (সোম–শুক্র ${S.days[0]?.p||7}, শনি ${S.days[5]?.p??4}) ধরা হবে। শনিবার স্কুলের পিরিয়ড কম হলে সেটাই খাটবে।</p>
+<div class="card"><b>Example</b><p class="hint" style="margin:4px 0 0">V-A-তে 5 লিখলে V-A-র ক্লাস রোজ P1–P5, P6 আর P7 ফাঁকা থাকবে (ছুটি)। শনিবার স্কুলে ৪ পিরিয়ড, তাই শনিবার P1–P4।</p></div>
+<div class="row np" style="margin:8px 0"><label>Set all of class <select id="spcls">${[...new Set(S.secs.map(x=>x.split('-')[0]))].map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
+<label>to last period <input type="number" id="spval" min="1" max="10" placeholder="—" style="width:70px"></label><button id="spset">Apply</button></div>
+<div class="scroll"><table><tr><th>Section</th><th class="n">Last period (Mon–Fri)</th><th class="n">Periods / week</th></tr>
+${S.secs.map(x=>`<tr><td>${esc(x)}</td><td class="n"><input type="number" min="1" max="10" data-slast="${esc(x)}" value="${esc((S.secLast||{})[x]??'')}" placeholder="all" style="width:80px"></td><td class="n">${secSlots(x)}</td></tr>`).join('')}
+</table></div>`}
+
 /* ---------- 3B. TEACHER CONDITIONS ---------- */
 function vCond(){if(!S.teachers.length)return `<h2>Teacher Conditions</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
 return `<h2>Teacher Conditions</h2><p class="hint">যে ঘর ফাঁকা রাখবেন, সেই নিয়ম ওই টিচারের জন্য খাটবে না। রুটিন বানানোর সময় অ্যাপ এগুলো মেনে চলবে।</p>
@@ -230,7 +241,7 @@ return S.teachers.filter(t=>o.tch[d+'|'+p+'|'+t.id]===undefined&&(dy[t.id]||0)<(
 let emptyRows=[];
 function vEmpty(){if(!S.units.length)return `<h2>Empty Periods</h2>${noRoutine()}`;
 const o=occ();emptyRows=[];const list=view.es==='all'||!view.es?S.secs:[view.es];
-list.forEach(s=>S.days.forEach((d,di)=>{for(let p=0;p<d.p;p++)if(o.sec[di+'|'+p+'|'+s]===undefined)emptyRows.push({s,d:di,p})}));
+list.forEach(s=>S.days.forEach((d,di)=>{for(let p=0;p<secP(s,di);p++)if(o.sec[di+'|'+p+'|'+s]===undefined)emptyRows.push({s,d:di,p})}));
 return `<h2>Empty Periods</h2><p class="hint">যে পিরিয়ডগুলো ফাঁকা আছে, আর পাশে সেই সময়ে কোন কোন টিচার ফাঁকা (তাঁর দিনের ও সপ্তাহের লিমিট পেরোয়নি)। যিনি ওই ক্লাসে আগে থেকেই পড়ান, তাঁর নাম আগে ★ দিয়ে দেখাবে। বেছে নিয়ে Assign চাপুন।</p>
 <div class="row"><select id="ves"><option value="all">All sections</option>${S.secs.map(s=>`<option ${view.es===s?'selected':''}>${esc(s)}</option>`).join('')}</select><b>${emptyRows.length} empty</b></div>
 <datalist id="sublist">${[...new Set(S.assigns.map(a=>a.sub).filter(Boolean))].map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
@@ -252,12 +263,12 @@ function checks(){const out=[];const lm=loadMap();
 S.teachers.forEach(t=>{if((lm[t.id]||0)>t.maxW)out.push(`${t.name}: subjects total ${lm[t.id]} but Max/week is ${t.maxW}. বাড়তি ${lm[t.id]-t.maxW}টা ক্লাস বসবে না।`)});
 const sd={};S.assigns.forEach(a=>a.secs.forEach(s=>sd[s]=(sd[s]||0)+(+a.pw||0)));
 const tot=slotsPerSec();
-S.secs.forEach(s=>{const v=sd[s]||0;if(v>tot)out.push(`${s}: ${v} periods asked, but week has only ${tot}.`)});
+S.secs.forEach(s=>{const v=sd[s]||0,ts=secSlots(s);if(v>ts)out.push(`${s}: ${v} periods asked, but week has only ${ts}.`)});
 S.assigns.forEach(a=>{if(!a.tid||!a.secs.length||!a.sub)out.push(`A subject line is incomplete (${a.sub||'no subject'}) — it will be skipped.`)});
 return {out,sd,tot}}
 
 function vMake(){const {out,sd,tot}=checks();const lm=loadMap();
-const cap=S.teachers.reduce((s,t)=>s+(+t.maxW||0),0);const need=S.secs.length*tot;
+const cap=S.teachers.reduce((s,t)=>s+(+t.maxW||0),0);const need=S.secs.reduce((n,x)=>n+secSlots(x),0);
 const placed=S.units.length;
 return `<h2>Make Routine</h2>
 <div class="card"><b>Quick numbers</b><div class="scroll"><table>
@@ -278,7 +289,7 @@ ${un.length?`<ul>${groupUn(un).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<
 ${condReport()}<div class="card"><b>Teacher load</b><div class="scroll"><table><tr><th>Teacher</th><th class="n">Classes in routine</th><th class="n">Max/week</th><th>Load</th></tr>
 ${S.teachers.map(t=>{const c=tc[t.id]||0,p=t.maxW?Math.min(100,c/t.maxW*100):0;return `<tr><td>${esc(t.name)}</td><td class="n">${c}</td><td class="n">${t.maxW}</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`}).join('')}</table></div></div>
 <div class="card"><b>Empty periods per section</b><div class="scroll"><table><tr><th>Section</th><th class="n">Filled</th><th class="n">Empty</th></tr>
-${S.secs.map(s=>{const f=secFill[s]||0,e=slotsPerSec()-f;return `<tr><td>${esc(s)}</td><td class="n">${f}</td><td class="n ${e?'bad':''}">${e}</td></tr>`}).join('')}</table></div></div>`}
+${S.secs.map(s=>{const f=secFill[s]||0,e=secSlots(s)-f;return `<tr><td>${esc(s)}</td><td class="n">${f}</td><td class="n ${e?'bad':''}">${e}</td></tr>`}).join('')}</table></div></div>`}
 function condReport(){const fc=firstCount();const o=occ();const rows=[];
 S.teachers.forEach(t=>{const f=fc[t.id]||0,mn=num(t.minF),mx=num(t.maxF);
  if(mn!==null&&f<mn)rows.push(`${t.name}: 1st period ${f} days — minimum ${mn} not met`);
@@ -306,7 +317,7 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
   if((aDay[a.id+d]||0)>=(+a.md||1))return false;
   if((tDay[a.tid+d]||0)>=(+t.maxD||99))return false;
   const o=tch.get(k(d,p,a.tid));if(o!==undefined&&o!==ign)return false;
-  for(const s of a.secs){const q=sec.get(k(d,p,s));if(q!==undefined&&q!==ign)return false}
+  for(const s of a.secs){if(p>=secP(s,d))return false;const q=sec.get(k(d,p,s));if(q!==undefined&&q!==ign)return false}
   if((t.off||[]).includes(d))return false;
   if(p===0&&num(t.maxF)!==null&&(tF[a.tid]||0)>=num(t.maxF))return false;
   if(num(t.maxRow)!==null&&runLen(a.tid,d,p,ign)>num(t.maxRow))return false;
@@ -358,7 +369,7 @@ function occ(){const sec={},tch={};S.units.forEach((u,i)=>{const a=A(u.a);if(!a)
 function head(){let h='<tr><th>Day</th>';for(let p=1;p<=maxP();p++){h+=`<th>P${p}</th>`;if(p===+S.tiffin)h+='<th class="tf" title="Tiffin"></th>'}return h+'</tr>'}
 function secGrid(s,o){let h=`<table class="grid">${head()}`;
 S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<maxP();p++){
- if(p>=d.p)h+='<td class="na"></td>';else{const i=o.sec[di+'|'+p+'|'+s];const sel=selCell&&selCell.s===s&&selCell.d===di&&selCell.p===p;
+ if(p>=secP(s,di))h+='<td class="na"></td>';else{const i=o.sec[di+'|'+p+'|'+s];const sel=selCell&&selCell.s===s&&selCell.d===di&&selCell.p===p;
  if(i===undefined)h+=`<td class="emp ${sel?'sel':''}" data-cell="${esc(s)}|${di}|${p}">—</td>`;
  else{const a=A(S.units[i].a);const other=a.secs.filter(x=>x!==s);h+=`<td class="${sel?'sel':''}" data-cell="${esc(s)}|${di}|${p}"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}${other.length?' +'+esc(other.join('+')):''}</span></td>`}}
  if(p+1===+S.tiffin)h+='<td class="tf"></td>'}h+='</tr>'});return h+'</table>'}
@@ -380,7 +391,7 @@ return `<h2>Master chart</h2>${noRoutine()}<div class="row np"><select id="vday"
 ${ds.map(di=>{const d=S.days[di];let h=`<div class="pg"><h3>${esc(S.school)} — ${esc(d.n)}</h3><div class="scroll"><table class="grid"><tr><th>Class</th>`;
 for(let p=1;p<=d.p;p++){h+=`<th>P${p}</th>`;if(p===+S.tiffin&&p<d.p)h+='<th class="tf"></th>'}h+='</tr>';
 S.secs.forEach(s=>{h+=`<tr><td class="dh">${esc(s)}</td>`;for(let p=0;p<d.p;p++){const i=o.sec[di+'|'+p+'|'+s];
- h+=i===undefined?'<td class="emp" style="cursor:default">—</td>':(a=>`<td style="cursor:default"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}</span></td>`)(A(S.units[i].a));
+ h+=p>=secP(s,di)?'<td class="na"></td>':i===undefined?'<td class="emp" style="cursor:default">—</td>':(a=>`<td style="cursor:default"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}</span></td>`)(A(S.units[i].a));
  if(p+1===+S.tiffin&&p+1<d.p)h+='<td class="tf"></td>'}h+='</tr>'});
 return h+'</table></div></div>'}).join('')}
 <p class="hint">Short code: ${S.teachers.map(t=>`${esc(code(t))} = ${esc(t.name)}`).join(', ')}</p>`}
@@ -396,7 +407,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -437,6 +448,7 @@ if(id==='dlb'){dl('routine-backup.json',JSON.stringify(S),'application/json');re
 if(id==='rst'){restore(document.getElementById('rb').value);return}
 if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].join('\t'))].join('\n'),'Routine table copied');return}
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
+if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
 if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
 if(id==='xcancel'){xlPrev=null;render();return}
@@ -461,7 +473,7 @@ function trySwap(i1,c1,i2,c2){
  if(i2!==undefined){S.units[i2].d=c1.d;S.units[i2].p=c1.p}
  // check clashes everywhere
  const sec={},tch={};let err='';
- S.units.forEach(u=>{const a=A(u.a);if(!a||err)return;if(u.p>=S.days[u.d].p){err='That day has fewer periods';return}
+ S.units.forEach(u=>{const a=A(u.a);if(!a||err)return;if(u.p>=S.days[u.d].p||a.secs.some(x=>u.p>=secP(x,u.d))){err='That class has no period then';return}
   if((T(a.tid)?.off||[]).includes(u.d)&&(u===S.units[i1]||u===S.units[i2])){err=`${T(a.tid).name} is off on ${S.days[u.d].n}`;return}
   const tk=u.d+'|'+u.p+'|'+a.tid;if(tch[tk]){err=`Clash: ${T(a.tid).name} already has a class then`;return}tch[tk]=1;
   for(const s of a.secs){const sk=u.d+'|'+u.p+'|'+s;if(sec[sk]){err=`Clash: ${s} already has a class then (merged class)`;return}sec[sk]=1}});
@@ -475,6 +487,7 @@ if(el.dataset.tf){const t=T(el.dataset.id);const f=el.dataset.tf;t[f]=(f==='maxW
 if(el.dataset.af){const a=A(el.dataset.id);const f=el.dataset.af;a[f]=(f==='pw'||f==='md')?Math.max(1,+el.value||1):el.value;clearRoutine();save();return}
 if(el.dataset.asec){const a=A(el.dataset.asec);a.secs=el.checked?[...a.secs,el.value]:a.secs.filter(x=>x!==el.value);clearRoutine();save();return}
 if(el.id==='vsec'){view.sec=el.value;render();return}
+if(el.dataset.slast){S.secLast=S.secLast||{};const v=el.value===''?'':Math.max(1,+el.value||1);if(v==='')delete S.secLast[el.dataset.slast];else S.secLast[el.dataset.slast]=v;clearRoutine();save();render();return}
 if(el.dataset.cf){const t=T(el.dataset.id);t[el.dataset.cf]=el.value===''?'':Math.max(0,+el.value||0);clearRoutine();save();return}
 if(el.dataset.coff){const t=T(el.dataset.coff);const v=+el.value;t.off=el.checked?[...(t.off||[]),v]:(t.off||[]).filter(x=>x!==v);clearRoutine();save();return}
 if(el.id==='vbt'){view.bt=el.value;render();return}
