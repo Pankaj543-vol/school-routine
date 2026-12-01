@@ -222,24 +222,24 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
  const fit=(txt,max,size,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
  list.forEach((t,i)=>{const k=i%4;if(i&&!k)doc.addPage();const y0=M+k*BH;
   let cnt=0;S.units.forEach(u=>{const a=A(u.a);if(a&&a.tid===t.id)cnt++});
-  doc.setTextColor(20);fit(S.school||'',W*0.55,8,false);doc.text(S.school||'',M,y0+4);
-  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(t.name,M,y0+9.5);
-  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(`${t.type} | ${cnt} classes / week`+(TF?` | Tiffin after P${TF}`:''),M+W,y0+9.5,{align:'right'});
-  const ty=y0+12,hh=5,rh=Math.min(8.5,(BH-12-hh-5)/S.days.length);
-  doc.setDrawColor(120);doc.setLineWidth(0.2);doc.setFillColor(232,236,245);doc.rect(M,ty,W,hh,'F');
-  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('Day',M+dayW/2,ty+3.5,{align:'center'});
-  for(let p=0;p<MP;p++)doc.text('P'+(p+1),M+dayW+cw*p+cw/2,ty+3.5,{align:'center'});
+  doc.setTextColor(0);doc.setFont('helvetica','bold');fit(t.name,W*0.5,14,true);doc.text(t.name,M,y0+6);
+  doc.setFont('helvetica','bold');const info=(S.school?S.school+'  |  ':'')+`${t.type}  |  ${cnt} classes/week`+(TF?`  |  Tiffin after P${TF}`:'');fit(info,W*0.48,9,true);doc.text(info,M+W,y0+6,{align:'right'});
+  const ty=y0+8.5,hh=6.5,rh=Math.min(10,(BH-8.5-hh-3)/S.days.length);
+  doc.setFillColor(34,53,111);doc.rect(M,ty,W,hh,'F');doc.setTextColor(255);
+  doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text('Day',M+dayW/2,ty+4.6,{align:'center'});
+  for(let p=0;p<MP;p++)doc.text('P'+(p+1),M+dayW+cw*p+cw/2,ty+4.6,{align:'center'});doc.setTextColor(0);
   S.days.forEach((d,di)=>{const ry=ty+hh+di*rh;
-   doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(d.n,M+dayW/2,ry+rh/2+1,{align:'center'});
+   doc.setFillColor(236,239,246);doc.rect(M,ry,dayW,rh,'F');
+   doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text(d.n,M+dayW/2,ry+rh/2+1.4,{align:'center'});
    for(let p=0;p<MP;p++){const x=M+dayW+cw*p;
-    if(p>=d.p){doc.setFillColor(225,225,225);doc.rect(x,ry,cw,rh,'F');continue}
+    if(p>=d.p){doc.setFillColor(205,205,205);doc.rect(x,ry,cw,rh,'F');continue}
     const ui=o.tch[di+'|'+p+'|'+t.id];if(ui===undefined)continue;const a=A(S.units[ui].a);const cl=a.secs.join('+');
-    fit(cl,cw-1.5,8,true);doc.text(cl,x+cw/2,ry+rh/2-0.4,{align:'center'});
-    fit(a.sub,cw-1.5,7,false);doc.setTextColor(70);doc.text(a.sub,x+cw/2,ry+rh/2+2.9,{align:'center'});doc.setTextColor(20)}});
-  const tb=ty+hh+S.days.length*rh;doc.setDrawColor(120);doc.setLineWidth(0.2);
-  for(let r=0;r<=S.days.length+1;r++){const yy=r===0?ty:ty+hh+(r-1)*rh;doc.line(M,yy,M+W,yy)}
-  doc.line(M,ty,M,tb);doc.line(M+dayW,ty,M+dayW,tb);
-  for(let p=1;p<=MP;p++){const x=M+dayW+cw*p;if(p===TF&&p<MP){doc.setLineWidth(0.9);doc.line(x,ty,x,tb);doc.setLineWidth(0.2)}else doc.line(x,ty,x,tb)}
+    doc.setTextColor(0);fit(cl,cw-1.4,11,true);doc.text(cl,x+cw/2,ry+rh/2-0.9,{align:'center'});
+    doc.setTextColor(40);fit(a.sub,cw-1.4,9,true);doc.text(a.sub,x+cw/2,ry+rh/2+2.9,{align:'center'});doc.setTextColor(0)}});
+  const tb=ty+hh+S.days.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.35);
+  for(let r=1;r<=S.days.length;r++){const yy=ty+hh+(r-1)*rh;doc.line(M,yy,M+W,yy)}
+  doc.setLineWidth(0.6);doc.rect(M,ty,W,tb-ty);doc.setLineWidth(0.35);doc.line(M+dayW,ty,M+dayW,tb);
+  for(let p=1;p<MP;p++){const x=M+dayW+cw*p;if(p===TF){doc.setLineWidth(1.4);doc.line(x,ty,x,tb);doc.setLineWidth(0.35)}else doc.line(x,ty,x,tb)}
   if(k<3&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
  const pages=doc.getNumberOfPages();for(let pg=1;pg<=pages;pg++){doc.setPage(pg);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130);doc.text(`Page ${pg} of ${pages}`,105,294,{align:'center'})}
  await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
