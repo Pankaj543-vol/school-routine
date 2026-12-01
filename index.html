@@ -88,7 +88,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
@@ -203,6 +203,46 @@ async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.m
   const pw=Math.round(+r[3]);if(!(pw>0)){errs.push(`Classes row ${row}: PeriodsPerWeek "${r[3]}" is not a number`);return}
   const md=Math.round(+r[4]);assigns.push({id:uid(),tid:t.id,secs,sub,pw,md:md>0?md:1})});
  xlPrev={teachers,assigns,errs};render()}
+
+/* ---------- TEACHER PDF: 4 teachers per A4 page ---------- */
+let PDFL=null,tpSel=null;
+function loadPDF(){if(window.jspdf)return Promise.resolve(window.jspdf);if(PDFL)return PDFL;
+ PDFL=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>ok(window.jspdf);sc.onerror=()=>{PDFL=null;no(new Error('PDF tool could not load — check internet'))};document.head.appendChild(sc)});return PDFL}
+function vTPdf(){if(!tpSel)tpSel=new Set(S.teachers.map(t=>t.id));
+const n=S.teachers.filter(t=>tpSel.has(t.id)).length;
+return `<h2>Teacher PDF</h2><p class="hint">প্রতিটা A4 পাতায় ৪ জন টিচারের এক সপ্তাহের রুটিন। মাঝে কাটার দাগ থাকবে, কেটে প্রত্যেককে তাঁর অংশ দিতে পারবেন।</p>
+${noRoutine()}
+<div class="card"><div class="row"><button id="tpall">Select all</button><button id="tpnone">Select none</button><span><b>${n}</b> teachers → <b>${Math.ceil(n/4)}</b> A4 page(s)</span></div>
+<div class="secs" style="margin-top:10px">${S.teachers.map(t=>`<label><input type="checkbox" data-tpt="${t.id}" ${tpSel.has(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+<div class="row"><button class="pri" id="tpgo" ${S.units.length&&n?'':'disabled'}>Download PDF</button></div>
+<p class="hint">PDF বানাতে ইন্টারনেট লাগবে। নাম আর বিষয় ইংরেজিতে থাকলে PDF-এ ঠিকঠাক আসবে।</p>`}
+async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
+ const doc=new J.jsPDF({unit:'mm',format:'a4'});const o=occ();const list=S.teachers.filter(t=>tpSel.has(t.id));
+ const M=8,W=210-2*M,BH=(297-2*M)/4,MP=maxP(),dayW=13,cw=(W-dayW)/MP,TF=+S.tiffin||0;
+ const fit=(txt,max,size,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
+ list.forEach((t,i)=>{const k=i%4;if(i&&!k)doc.addPage();const y0=M+k*BH;
+  let cnt=0;S.units.forEach(u=>{const a=A(u.a);if(a&&a.tid===t.id)cnt++});
+  doc.setTextColor(20);fit(S.school||'',W*0.55,8,false);doc.text(S.school||'',M,y0+4);
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(t.name,M,y0+9.5);
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(`${t.type} | ${cnt} classes / week`+(TF?` | Tiffin after P${TF}`:''),M+W,y0+9.5,{align:'right'});
+  const ty=y0+12,hh=5,rh=Math.min(8.5,(BH-12-hh-5)/S.days.length);
+  doc.setDrawColor(120);doc.setLineWidth(0.2);doc.setFillColor(232,236,245);doc.rect(M,ty,W,hh,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text('Day',M+dayW/2,ty+3.5,{align:'center'});
+  for(let p=0;p<MP;p++)doc.text('P'+(p+1),M+dayW+cw*p+cw/2,ty+3.5,{align:'center'});
+  S.days.forEach((d,di)=>{const ry=ty+hh+di*rh;
+   doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(d.n,M+dayW/2,ry+rh/2+1,{align:'center'});
+   for(let p=0;p<MP;p++){const x=M+dayW+cw*p;
+    if(p>=d.p){doc.setFillColor(225,225,225);doc.rect(x,ry,cw,rh,'F');continue}
+    const ui=o.tch[di+'|'+p+'|'+t.id];if(ui===undefined)continue;const a=A(S.units[ui].a);const cl=a.secs.join('+');
+    fit(cl,cw-1.5,8,true);doc.text(cl,x+cw/2,ry+rh/2-0.4,{align:'center'});
+    fit(a.sub,cw-1.5,7,false);doc.setTextColor(70);doc.text(a.sub,x+cw/2,ry+rh/2+2.9,{align:'center'});doc.setTextColor(20)}});
+  const tb=ty+hh+S.days.length*rh;doc.setDrawColor(120);doc.setLineWidth(0.2);
+  for(let r=0;r<=S.days.length+1;r++){const yy=r===0?ty:ty+hh+(r-1)*rh;doc.line(M,yy,M+W,yy)}
+  doc.line(M,ty,M,tb);doc.line(M+dayW,ty,M+dayW,tb);
+  for(let p=1;p<=MP;p++){const x=M+dayW+cw*p;if(p===TF&&p<MP){doc.setLineWidth(0.9);doc.line(x,ty,x,tb);doc.setLineWidth(0.2)}else doc.line(x,ty,x,tb)}
+  if(k<3&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
+ const pages=doc.getNumberOfPages();for(let pg=1;pg<=pages;pg++){doc.setPage(pg);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130);doc.text(`Page ${pg} of ${pages}`,105,294,{align:'center'})}
+ await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- 1A. SECTION PERIODS (last period per section) ---------- */
 function vSecP(){return `<h2>Section Periods</h2><p class="hint">কোন ক্লাস রোজ কত নম্বর পিরিয়ড পর্যন্ত হয়, লিখুন। ফাঁকা রাখলে স্কুলের পুরো পিরিয়ড (সোম–শুক্র ${S.days[0]?.p||7}, শনি ${S.days[5]?.p??4}) ধরা হবে। শনিবার স্কুলের পিরিয়ড কম হলে সেটাই খাটবে।</p>
@@ -407,7 +447,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -448,6 +488,9 @@ if(id==='dlb'){dl('routine-backup.json',JSON.stringify(S),'application/json');re
 if(id==='rst'){restore(document.getElementById('rb').value);return}
 if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].join('\t'))].join('\n'),'Routine table copied');return}
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
+if(id==='tpall'){tpSel=new Set(S.teachers.map(t=>t.id));render();return}
+if(id==='tpnone'){tpSel=new Set();render();return}
+if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
 if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
 if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
@@ -487,6 +530,7 @@ if(el.dataset.tf){const t=T(el.dataset.id);const f=el.dataset.tf;t[f]=(f==='maxW
 if(el.dataset.af){const a=A(el.dataset.id);const f=el.dataset.af;a[f]=(f==='pw'||f==='md')?Math.max(1,+el.value||1):el.value;clearRoutine();save();return}
 if(el.dataset.asec){const a=A(el.dataset.asec);a.secs=el.checked?[...a.secs,el.value]:a.secs.filter(x=>x!==el.value);clearRoutine();save();return}
 if(el.id==='vsec'){view.sec=el.value;render();return}
+if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
 if(el.dataset.slast){S.secLast=S.secLast||{};const v=el.value===''?'':Math.max(1,+el.value||1);if(v==='')delete S.secLast[el.dataset.slast];else S.secLast[el.dataset.slast]=v;clearRoutine();save();render();return}
 if(el.dataset.cf){const t=T(el.dataset.id);t[el.dataset.cf]=el.value===''?'':Math.max(0,+el.value||0);clearRoutine();save();return}
 if(el.dataset.coff){const t=T(el.dataset.coff);const v=+el.value;t.off=el.checked?[...(t.off||[]),v]:(t.off||[]).filter(x=>x!==v);clearRoutine();save();return}
