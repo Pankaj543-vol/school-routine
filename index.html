@@ -64,7 +64,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
-<header><h1>School Routine Maker</h1><p>রুটিন তৈরির অ্যাপ — Bandipur High School (H.S.)</p></header>
+<header><h1>School Routine Maker</h1><p id="hsub">রুটিন তৈরির অ্যাপ</p></header>
 <nav id="tabs"></nav>
 <main id="app"></main>
 <div id="msg"></div>
@@ -91,7 +91,7 @@ function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<but
 
 /* ---------- SETUP ---------- */
 function vSetup(){return `<h2>Setup</h2><p class="hint">দিন, পিরিয়ড আর সেকশন। সোম–শুক্র ৭, শনি ৪ পিরিয়ড আগে থেকেই বসানো আছে।</p>
-<div class="card"><label>School name <input id="school" value="${esc(S.school)}" style="width:min(420px,100%)"></label></div>
+<div class="card"><b>School name</b><p class="hint">আপনার স্কুলের নাম লিখে বাইরে কোথাও ক্লিক করুন — উপরে আর সব রুটিনে এই নাম বসবে।</p><label>School name <input id="school" value="${esc(S.school)}" style="width:min(420px,100%)"></label></div>
 <div class="card"><b>Days and periods</b><div class="scroll"><table><tr><th>Day</th><th class="n">Periods</th></tr>
 ${S.days.map((d,i)=>`<tr><td>${esc(d.n)}</td><td class="n"><input type="number" min="0" max="10" data-dayp="${i}" value="${d.p}" style="width:90px"></td></tr>`).join('')}</table></div>
 <p><label>Tiffin after period <input type="number" id="tiffin" min="0" max="10" value="${S.tiffin}" style="width:90px"></label></p></div>
@@ -397,7 +397,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 
 /* ---------- RENDER + EVENTS ---------- */
 const V={excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
-function render(){nav();document.getElementById('app').innerHTML=V[tab]()}
+function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
 async function saveFile(name,data,type){
@@ -468,7 +468,7 @@ function trySwap(i1,c1,i2,c2){
  if(err){S.units=keep;return err+' — not changed'}
  save();return 'Swapped'}
 document.addEventListener('change',e=>{const el=e.target;
-if(el.id==='school'){S.school=el.value;save();return}
+if(el.id==='school'){S.school=el.value.trim();save();render();return}
 if(el.dataset.dayp){S.days[+el.dataset.dayp].p=Math.max(0,+el.value||0);clearRoutine();save();render();return}
 if(el.id==='tiffin'){S.tiffin=+el.value||0;save();return}
 if(el.dataset.tf){const t=T(el.dataset.id);const f=el.dataset.tf;t[f]=(f==='maxW'||f==='maxD')?Math.max(0,+el.value||0):el.value;save();if(f==='maxW')render();return}
