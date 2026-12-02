@@ -88,7 +88,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
@@ -126,6 +126,30 @@ ${S.assigns.map(a=>`<tr><td><select data-af="tid" data-id="${a.id}"><option valu
 </table></div><div class="row" style="margin-top:10px"><button class="pri" id="adda" ${S.teachers.length?'':'disabled'}>+ Add line</button>${S.teachers.length?'':'<span class="hint">আগে Teachers পাতায় টিচার যোগ করুন।</span>'}</div>
 <div class="card np"><b>Paste from Excel</b><p class="hint">কলাম: TeacherName, Sections, Subject, PeriodsPerWeek, MaxSameDay. একসঙ্গে দুটো সেকশন হলে + দিয়ে লিখুন, যেমন XI-Sci+XI-Arts</p>
 <textarea id="pa" placeholder="Pankaj Kumar Mondal	IX-A	Math	6	1"></textarea><div class="row"><button id="pastea">Add these lines</button><button id="tpla">Copy Excel header</button></div></div>`}
+
+/* ---------- 2A. EASY ENTRY: one teacher, every class on its own line ---------- */
+let ezExtra={};
+function vEasy(){if(!S.teachers.length)return `<h2>Easy Entry</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
+ if(!T(view.ez))view.ez=S.teachers[0].id;const t=T(view.ez),ti=S.teachers.indexOf(t);
+ const mine=S.assigns.filter(a=>a.tid===t.id),single=mine.filter(a=>a.secs.length===1),merged=mine.filter(a=>a.secs.length>1);
+ const tot=mine.reduce((n,a)=>n+(+a.pw||0),0);const subs=[...new Set(S.assigns.map(a=>a.sub).filter(Boolean))].sort();
+ let rows='';S.secs.forEach(sec=>{const list=single.filter(a=>a.secs[0]===sec);const extra=ezExtra[t.id+'|'+sec]||0;
+  const items=[...list.map(a=>({a})),...Array(Math.max(list.length?0:1,extra)).fill(0).map(()=>({a:null}))];
+  items.forEach((it,k)=>{const a=it.a;rows+=`<div class="ezr" data-sec="${esc(sec)}" data-aid="${a?a.id:''}" style="display:grid;grid-template-columns:78px minmax(0,1fr) 70px 36px;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)">
+<b>${k?'':esc(sec)}</b><input data-ezs value="${a?esc(a.sub):''}" placeholder="—" list="ezsubs" style="min-height:38px;${a?'background:var(--pan)':''}">
+<input data-ezp type="number" min="1" value="${a?a.pw:''}" placeholder="—" style="min-height:38px;width:70px;${a?'background:var(--pan)':''}">
+${k===items.length-1&&a?`<button data-ezplus="${esc(sec)}" title="another subject in ${esc(sec)}" style="min-height:38px;padding:2px">+</button>`:'<span></span>'}</div>`})});
+ return `<h2>Easy Entry</h2><p class="hint">টিচার বেছে নিন। যে ক্লাসে পড়ান, শুধু সেই লাইনে বিষয় আর সপ্তাহে কটা লিখুন। বাকি ফাঁকা থাকবে। একই ক্লাসে দুটো বিষয় হলে পাশের + চাপুন। কোনো লাইন মুছতে হলে বিষয়ের ঘরটা খালি করে দিন।</p>
+<div class="row"><select id="vez" style="flex:1;min-width:200px">${S.teachers.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+<datalist id="ezsubs">${subs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+<div class="card" style="padding:8px 12px"><div style="display:grid;grid-template-columns:78px minmax(0,1fr) 70px 36px;gap:6px;font-size:13px;color:var(--mut)"><span>Class</span><span>Subject</span><span>Per week</span><span></span></div>${rows}</div>
+${merged.length?`<div class="card"><b>Together classes</b> <span class="hint">(একসঙ্গে বসা সেকশন — বদলাতে 3A পাতা)</span><ul style="margin:6px 0">${merged.map(a=>`<li>${esc(a.secs.join(' + '))} — ${esc(a.sub)}: ${a.pw}</li>`).join('')}</ul></div>`:''}
+<div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span>Total this week</span><b class="${tot>t.maxW?'bad':'good'}" style="font-size:20px">${tot} / ${t.maxW}</b></div>
+<div class="row"><button id="ezprev" ${ti>0?'':'disabled'}>← Previous teacher</button><button class="pri" id="eznext" ${ti<S.teachers.length-1?'':'disabled'}>Next teacher →</button></div>`}
+function ezSave(row){const sec=row.dataset.sec,aid=row.dataset.aid,sub=row.querySelector('[data-ezs]').value.trim(),pw=Math.round(+row.querySelector('[data-ezp]').value);
+ if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw}}
+ else{if(!sub||!(pw>0))return;const k=view.ez+'|'+sec;if(ezExtra[k])ezExtra[k]--;S.assigns.push({id:uid(),tid:view.ez,secs:[sec],sub,pw,md:1})}
+ clearRoutine();save();render()}
 
 /* ---------- 3A. TEACHER'S CLASSES (one teacher, many classes + subjects) ---------- */
 function vByT(){if(!S.teachers.length)return `<h2>Teacher's Classes</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
@@ -563,7 +587,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -606,6 +630,8 @@ if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
 if(id==='sgdel'){if(S.sign){delete S.sign.img}save();render();return}
 if(id==='sgtoday'){const d=new Date();S.sign=S.sign||{};S.sign.date=[d.getDate(),d.getMonth()+1,d.getFullYear()].map((v,i)=>i<2?String(v).padStart(2,'0'):v).join('-');save();render();return}
+if(b.dataset.ezplus){const k=view.ez+'|'+b.dataset.ezplus;ezExtra[k]=(ezExtra[k]||0)+1;render();return}
+if(id==='ezprev'||id==='eznext'){const i=S.teachers.findIndex(x=>x.id===view.ez)+(id==='eznext'?1:-1);if(S.teachers[i]){view.ez=S.teachers[i].id;render();scrollTo(0,0)}return}
 if(id==='tspdf'){msg('Making PDF…');makeSummaryPdf();return}
 if(id==='mpa3'||id==='mpa4'){msg('Making PDF…');makeMasterPdf(id==='mpa3'?'a3':'a4');return}
 if(id==='tpall'){tpSel=new Set(S.teachers.map(t=>t.id));render();return}
@@ -655,6 +681,8 @@ if(['sgtitle','sgdate','sgwef'].includes(el.id)){S.sign=S.sign||{};S.sign[{sgtit
 if(el.dataset.dp){const [id,d]=el.dataset.dp.split('|');const t=T(id);t.dayPref=t.dayPref||{};const TF=+S.tiffin||4,MP=maxP();
  if(el.value==='any')delete t.dayPref[d];else if(el.value==='early')t.dayPref[d]=[1,TF];else if(el.value==='late')t.dayPref[d]=[TF+1,MP];else t.dayPref[d]=t.dayPref[d]||[2,MP-1];clearRoutine();save();render();return}
 if(el.dataset.dpf||el.dataset.dpt){const [id,d]=(el.dataset.dpf||el.dataset.dpt).split('|');const t=T(id);const r=(t.dayPref||{})[d];if(!r)return;const v=Math.max(1,Math.min(maxP(),+el.value||1));if(el.dataset.dpf)r[0]=v;else r[1]=v;if(r[0]>r[1])r.reverse();clearRoutine();save();render();return}
+if(el.matches('[data-ezs],[data-ezp]')){ezSave(el.closest('.ezr'));return}
+if(el.id==='vez'){view.ez=el.value;render();return}
 if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
 if(el.dataset.slast){S.secLast=S.secLast||{};const v=el.value===''?'':Math.max(1,+el.value||1);if(v==='')delete S.secLast[el.dataset.slast];else S.secLast[el.dataset.slast]=v;clearRoutine();save();render();return}
 if(el.dataset.cf){const t=T(el.dataset.id);t[el.dataset.cf]=el.value===''?'':Math.max(0,+el.value||0);clearRoutine();save();return}
