@@ -88,7 +88,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
@@ -204,6 +204,24 @@ async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.m
   const md=Math.round(+r[4]);assigns.push({id:uid(),tid:t.id,secs,sub,pw,md:md>0?md:1})});
  xlPrev={teachers,assigns,errs};render()}
 
+/* ---------- HEADMASTER SIGNATURE + DATE (used by PDFs) ---------- */
+function signBlock(doc,xR,yBase,w,imgH){const sg=S.sign||{};doc.setTextColor(0);
+ if(sg.img){try{const r=sg.w&&sg.h?sg.w/sg.h:3;let h=imgH,ww=h*r;if(ww>w){ww=w;h=w/r}doc.addImage(sg.img,sg.img.startsWith('data:image/png')?'PNG':'JPEG',xR-w/2-ww/2,yBase-h-0.6,ww,h)}catch(e){}}
+ doc.setDrawColor(0);doc.setLineWidth(0.3);doc.line(xR-w,yBase,xR,yBase);
+ doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(sg.title||'Headmaster',xR-w/2,yBase+3.4,{align:'center'})}
+function dateText(){const sg=S.sign||{};return 'Date: '+(sg.date||'____________')+(sg.wef?'     With effect from: '+sg.wef:'')}
+function vSign(){const sg=S.sign||{};return `<h2>Signature and Date</h2><p class="hint">প্রধান শিক্ষকের সই স্ক্যান করে ছবি হিসেবে দিন। টিচারদের PDF আর মাস্টার রুটিন PDF-এ নিচে ডানদিকে বসবে, বাঁদিকে তারিখ। ছবি না দিলে সই করার জন্য ফাঁকা দাগ থাকবে।</p>
+<div class="card"><b>Signature picture</b><p class="hint">সাদা কাগজে সই করে মোবাইলে ছবি তুলে শুধু সইয়ের অংশটা ক্রপ করে দিন (PNG বা JPG)।</p>
+${sg.img?`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;display:inline-block;margin-bottom:8px"><img src="${sg.img}" alt="Signature" style="max-height:60px;max-width:240px;display:block"></div><br>`:''}
+<div class="row"><input type="file" id="sgimg" accept="image/png,image/jpeg">${sg.img?'<button class="dan" id="sgdel">Remove picture</button>':''}</div></div>
+<div class="card"><div class="row"><label>Title under signature <input id="sgtitle" value="${esc(sg.title||'Headmaster')}" style="width:200px"></label></div>
+<div class="row" style="margin-top:8px"><label>Date <input id="sgdate" value="${esc(sg.date||'')}" placeholder="e.g. 02-12-2026" style="width:150px"></label><button id="sgtoday">Today</button></div>
+<div class="row" style="margin-top:8px"><label>With effect from <input id="sgwef" value="${esc(sg.wef||'')}" placeholder="optional, e.g. 05-01-2027" style="width:200px"></label></div>
+<p class="hint">Date ফাঁকা রাখলে PDF-এ হাতে লেখার জন্য দাগ থাকবে।</p></div>`}
+function loadSign(file){const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,600/im.width,200/im.height);const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+ S.sign=S.sign||{};S.sign.img=c.toDataURL('image/png');S.sign.w=c.width;S.sign.h=c.height;save();render();msg('Signature added')};im.onerror=()=>msg('এই ছবিটা খোলা গেল না');im.src=fr.result};fr.readAsDataURL(file)}
+
 /* ---------- TEACHER PDF: 4 teachers per A4 page ---------- */
 let PDFL=null,tpSel=null;
 function loadPDF(){if(window.jspdf)return Promise.resolve(window.jspdf);if(PDFL)return PDFL;
@@ -224,7 +242,7 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
   let cnt=0;S.units.forEach(u=>{const a=A(u.a);if(a&&a.tid===t.id)cnt++});
   doc.setTextColor(0);doc.setFont('helvetica','bold');fit(t.name,W*0.5,14,true);doc.text(t.name,M,y0+6);
   doc.setFont('helvetica','bold');const info=(S.school?S.school+'  |  ':'')+`${t.type}  |  ${cnt} classes/week`+(TF?`  |  Tiffin after P${TF}`:'');fit(info,W*0.48,9,true);doc.text(info,M+W,y0+6,{align:'right'});
-  const ty=y0+8.5,hh=6.5,rh=Math.min(10,(BH-8.5-hh-3)/S.days.length);
+  const ty=y0+8.5,hh=6.5,rh=Math.min(10,(BH-8.5-hh-11)/S.days.length);
   doc.setFillColor(34,53,111);doc.rect(M,ty,W,hh,'F');doc.setTextColor(255);
   doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text('Day',M+dayW/2,ty+4.6,{align:'center'});
   for(let p=0;p<MP;p++)doc.text('P'+(p+1),M+dayW+cw*p+cw/2,ty+4.6,{align:'center'});doc.setTextColor(0);
@@ -234,12 +252,13 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
    for(let p=0;p<MP;p++){const x=M+dayW+cw*p;
     if(p>=d.p){doc.setFillColor(205,205,205);doc.rect(x,ry,cw,rh,'F');continue}
     const ui=o.tch[di+'|'+p+'|'+t.id];if(ui===undefined)continue;const a=A(S.units[ui].a);const cl=a.secs.join('+');
-    doc.setTextColor(0);fit(cl,cw-1.4,11,true);doc.text(cl,x+cw/2,ry+rh/2-0.9,{align:'center'});
-    doc.setTextColor(40);fit(a.sub,cw-1.4,9,true);doc.text(a.sub,x+cw/2,ry+rh/2+2.9,{align:'center'});doc.setTextColor(0)}});
+    doc.setTextColor(0);fit(cl,cw-1.4,10,true);doc.text(cl,x+cw/2,ry+3.5,{align:'center'});
+    doc.setTextColor(40);fit(a.sub,cw-1.4,8,true);doc.text(a.sub,x+cw/2,ry+rh-1.0,{align:'center'});doc.setTextColor(0)}});
   const tb=ty+hh+S.days.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.35);
   for(let r=1;r<=S.days.length;r++){const yy=ty+hh+(r-1)*rh;doc.line(M,yy,M+W,yy)}
   doc.setLineWidth(0.6);doc.rect(M,ty,W,tb-ty);doc.setLineWidth(0.35);doc.line(M+dayW,ty,M+dayW,tb);
   for(let p=1;p<MP;p++){const x=M+dayW+cw*p;if(p===TF){doc.setLineWidth(1.4);doc.line(x,ty,x,tb);doc.setLineWidth(0.35)}else doc.line(x,ty,x,tb)}
+  {const sb=ty+hh+S.days.length*rh+7.2;doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(0);doc.text(dateText(),M,sb);signBlock(doc,M+W,sb,38,6)}
   if(k<3&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
  const pages=doc.getNumberOfPages();for(let pg=1;pg<=pages;pg++){doc.setPage(pg);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130);doc.text(`Page ${pg} of ${pages}`,105,294,{align:'center'})}
  await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
@@ -289,13 +308,13 @@ async function makeMasterPdf(kind){let J;try{J=await loadPDF()}catch(e){return m
  const PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),W=PW-2*M;
  const fit=(txt,max,size)=>{let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
  const cell=(si,di,p)=>{const i=o.sec[di+'|'+p+'|'+si];if(i===undefined)return null;const a=A(S.units[i].a);return a?{sub:a.sub,tc:code(T(a.tid))}:null};
- const legend=(y)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.tid===t.id));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(0);
-  const lines=doc.splitTextToSize('Teacher codes:  '+used.map(t=>code(t)+' = '+t.name).join('   |   '),W);doc.text(lines,M,y)};
+const legend=(y,lw)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.tid===t.id));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(0);
+  const lines=doc.splitTextToSize('Teacher codes:  '+used.map(t=>code(t)+' = '+t.name).join('   |   '),lw||W);doc.text(lines,M,y)};
  const title=(t)=>{doc.setTextColor(0);doc.setFont('helvetica','bold');fit(S.school||'',W*0.6,15);doc.text(S.school||'',M,M+5);doc.setFontSize(13);doc.text(t,M+W,M+5,{align:'right'})};
  if(kind==='a3'){
   title('Master Routine - Whole Week'+(TF?'   (Tiffin after P'+TF+')':''));
   const dw=14,pw=10,cw=(W-dw-pw)/S.secs.length,ty=M+9,hh=7;const rows=[];S.days.forEach((d,di)=>{for(let p=0;p<d.p;p++)rows.push([di,p])});
-  const rh=Math.min(8,(PH-M-ty-hh-14)/rows.length);
+  const rh=Math.min(8,(PH-M-ty-hh-26)/rows.length);
   doc.setFillColor(34,53,111);doc.rect(M,ty,W,hh,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(10);
   doc.text('Day',M+dw/2,ty+4.8,{align:'center'});doc.text('P',M+dw+pw/2,ty+4.8,{align:'center'});
   S.secs.forEach((x,j)=>{fit(x,cw-1,10);doc.text(x,M+dw+pw+cw*j+cw/2,ty+4.8,{align:'center'})});doc.setTextColor(0);
@@ -307,10 +326,10 @@ async function makeMasterPdf(kind){let J;try{J=await loadPDF()}catch(e){return m
   const tb=ty+hh+rows.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.25);
   rows.forEach(([di,p],r)=>{const y=ty+hh+r*rh;if(p===0){doc.setLineWidth(r?1.2:0.25);doc.line(M,y,M+W,y)}else{doc.setLineWidth(p===TF?0.9:0.25);doc.line(M+dw,y,M+W,y)}});
   doc.setLineWidth(0.25);[M+dw,M+dw+pw].forEach(x=>doc.line(x,ty,x,tb));S.secs.forEach((_,j)=>{if(j)doc.line(M+dw+pw+cw*j,ty,M+dw+pw+cw*j,tb)});
-  doc.setLineWidth(0.8);doc.rect(M,ty,W,tb-ty);legend(tb+5);
+  doc.setLineWidth(0.8);doc.rect(M,ty,W,tb-ty);legend(tb+5,W*0.68);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(dateText(),M,PH-M-2);signBlock(doc,M+W,PH-M-4,60,11);
  }else{
   S.days.forEach((d,di)=>{if(di)doc.addPage();const dn={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'}[d.n]||d.n;
-   title('Master Routine - '+dn);const sw=20,cw=(W-sw)/d.p,ty=M+9,hh=7,rh=Math.min(11.5,(PH-M-ty-hh-12)/S.secs.length);
+   title('Master Routine - '+dn);const sw=20,cw=(W-sw)/d.p,ty=M+9,hh=7,rh=Math.min(11.5,(PH-M-ty-hh-22)/S.secs.length);
    doc.setFillColor(34,53,111);doc.rect(M,ty,W,hh,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Class',M+sw/2,ty+4.8,{align:'center'});
    for(let p=0;p<d.p;p++)doc.text('P'+(p+1),M+sw+cw*p+cw/2,ty+4.8,{align:'center'});doc.setTextColor(0);
    S.secs.forEach((x,j)=>{const y=ty+hh+j*rh;doc.setFillColor(236,239,246);doc.rect(M,y,sw,rh,'F');doc.setFont('helvetica','bold');fit(x,sw-1.5,11);doc.text(x,M+sw/2,y+rh/2+1.4,{align:'center'});
@@ -318,7 +337,7 @@ async function makeMasterPdf(kind){let J;try{J=await loadPDF()}catch(e){return m
      doc.setTextColor(0);fit(c.sub,cw-2,11);doc.text(c.sub,cx+cw/2,y+rh/2-0.6,{align:'center'});doc.setTextColor(50);fit(c.tc,cw-2,9.5);doc.text(c.tc,cx+cw/2,y+rh/2+3.6,{align:'center'});doc.setTextColor(0)}});
    const tb=ty+hh+S.secs.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.3);S.secs.forEach((_,j)=>{if(j)doc.line(M,ty+hh+j*rh,M+W,ty+hh+j*rh)});
    doc.line(M+sw,ty,M+sw,tb);for(let p=1;p<d.p;p++){doc.setLineWidth(p===TF?1.3:0.3);doc.line(M+sw+cw*p,ty,M+sw+cw*p,tb)}
-   doc.setLineWidth(0.8);doc.rect(M,ty,W,tb-ty);legend(tb+5)})}
+   doc.setLineWidth(0.8);doc.rect(M,ty,W,tb-ty);legend(tb+5,W*0.68);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(dateText(),M,PH-M-1);signBlock(doc,M+W,PH-M-3,50,9)})}
  await saveFile(kind==='a3'?'Master-Routine-A3.pdf':'Master-Routine-A4-daywise.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- 1A. SECTION PERIODS (last period per section) ---------- */
@@ -528,7 +547,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -569,6 +588,8 @@ if(id==='dlb'){dl('routine-backup.json',JSON.stringify(S),'application/json');re
 if(id==='rst'){restore(document.getElementById('rb').value);return}
 if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].join('\t'))].join('\n'),'Routine table copied');return}
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
+if(id==='sgdel'){if(S.sign){delete S.sign.img}save();render();return}
+if(id==='sgtoday'){const d=new Date();S.sign=S.sign||{};S.sign.date=[d.getDate(),d.getMonth()+1,d.getFullYear()].map((v,i)=>i<2?String(v).padStart(2,'0'):v).join('-');save();render();return}
 if(id==='tspdf'){msg('Making PDF…');makeSummaryPdf();return}
 if(id==='mpa3'||id==='mpa4'){msg('Making PDF…');makeMasterPdf(id==='mpa3'?'a3':'a4');return}
 if(id==='tpall'){tpSel=new Set(S.teachers.map(t=>t.id));render();return}
@@ -613,6 +634,8 @@ if(el.dataset.tf){const t=T(el.dataset.id);const f=el.dataset.tf;t[f]=(f==='maxW
 if(el.dataset.af){const a=A(el.dataset.id);const f=el.dataset.af;a[f]=(f==='pw'||f==='md')?Math.max(1,+el.value||1):el.value;clearRoutine();save();return}
 if(el.dataset.asec){const a=A(el.dataset.asec);a.secs=el.checked?[...a.secs,el.value]:a.secs.filter(x=>x!==el.value);clearRoutine();save();return}
 if(el.id==='vsec'){view.sec=el.value;render();return}
+if(el.id==='sgimg'&&el.files[0]){loadSign(el.files[0]);return}
+if(['sgtitle','sgdate','sgwef'].includes(el.id)){S.sign=S.sign||{};S.sign[{sgtitle:'title',sgdate:'date',sgwef:'wef'}[el.id]]=el.value.trim();save();return}
 if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
 if(el.dataset.slast){S.secLast=S.secLast||{};const v=el.value===''?'':Math.max(1,+el.value||1);if(v==='')delete S.secLast[el.dataset.slast];else S.secLast[el.dataset.slast]=v;clearRoutine();save();render();return}
 if(el.dataset.cf){const t=T(el.dataset.id);t[el.dataset.cf]=el.value===''?'':Math.max(0,+el.value||0);clearRoutine();save();return}
