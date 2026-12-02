@@ -228,21 +228,21 @@ function loadPDF(){if(window.jspdf)return Promise.resolve(window.jspdf);if(PDFL)
  PDFL=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>ok(window.jspdf);sc.onerror=()=>{PDFL=null;no(new Error('PDF tool could not load — check internet'))};document.head.appendChild(sc)});return PDFL}
 function vTPdf(){if(!tpSel)tpSel=new Set(S.teachers.map(t=>t.id));
 const n=S.teachers.filter(t=>tpSel.has(t.id)).length;
-return `<h2>Teacher PDF</h2><p class="hint">প্রতিটা A4 পাতায় ৪ জন টিচারের এক সপ্তাহের রুটিন। মাঝে কাটার দাগ থাকবে, কেটে প্রত্যেককে তাঁর অংশ দিতে পারবেন।</p>
+return `<h2>Teacher PDF</h2><p class="hint">প্রতিটা A4 পাতায় ৩ জন টিচারের এক সপ্তাহের রুটিন। মাঝে কাটার দাগ থাকবে, কেটে প্রত্যেককে তাঁর অংশ দিতে পারবেন।</p>
 ${noRoutine()}
-<div class="card"><div class="row"><button id="tpall">Select all</button><button id="tpnone">Select none</button><span><b>${n}</b> teachers → <b>${Math.ceil(n/4)}</b> A4 page(s)</span></div>
+<div class="card"><div class="row"><button id="tpall">Select all</button><button id="tpnone">Select none</button><span><b>${n}</b> teachers → <b>${Math.ceil(n/3)}</b> A4 page(s)</span></div>
 <div class="secs" style="margin-top:10px">${S.teachers.map(t=>`<label><input type="checkbox" data-tpt="${t.id}" ${tpSel.has(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
 <div class="row"><button class="pri" id="tpgo" ${S.units.length&&n?'':'disabled'}>Download PDF</button></div>
 <p class="hint">PDF বানাতে ইন্টারনেট লাগবে। নাম আর বিষয় ইংরেজিতে থাকলে PDF-এ ঠিকঠাক আসবে।</p>`}
 async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
  const doc=new J.jsPDF({unit:'mm',format:'a4'});const o=occ();const list=S.teachers.filter(t=>tpSel.has(t.id));
- const M=8,W=210-2*M,BH=(297-2*M)/4,MP=maxP(),dayW=13,cw=(W-dayW)/MP,TF=+S.tiffin||0;
+ const M=8,W=210-2*M,BH=(297-2*M)/3,MP=maxP(),dayW=13,cw=(W-dayW)/MP,TF=+S.tiffin||0;
  const fit=(txt,max,size,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
- list.forEach((t,i)=>{const k=i%4;if(i&&!k)doc.addPage();const y0=M+k*BH;
+ list.forEach((t,i)=>{const k=i%3;if(i&&!k)doc.addPage();const y0=M+k*BH;
   let cnt=0;S.units.forEach(u=>{const a=A(u.a);if(a&&a.tid===t.id)cnt++});
   doc.setTextColor(0);doc.setFont('helvetica','bold');fit(t.name,W*0.5,14,true);doc.text(t.name,M,y0+6);
   doc.setFont('helvetica','bold');const info=(S.school?S.school+'  |  ':'')+`${t.type}  |  ${cnt} classes/week`+(TF?`  |  Tiffin after P${TF}`:'');fit(info,W*0.48,9,true);doc.text(info,M+W,y0+6,{align:'right'});
-  const ty=y0+8.5,hh=6.5,rh=Math.min(10,(BH-8.5-hh-11)/S.days.length);
+  const ty=y0+8.5,hh=7,rh=Math.min(11.5,(BH-8.5-hh-13)/S.days.length);
   doc.setFillColor(34,53,111);doc.rect(M,ty,W,hh,'F');doc.setTextColor(255);
   doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text('Day',M+dayW/2,ty+4.6,{align:'center'});
   for(let p=0;p<MP;p++)doc.text('P'+(p+1),M+dayW+cw*p+cw/2,ty+4.6,{align:'center'});doc.setTextColor(0);
@@ -252,14 +252,14 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
    for(let p=0;p<MP;p++){const x=M+dayW+cw*p;
     if(p>=d.p){doc.setFillColor(205,205,205);doc.rect(x,ry,cw,rh,'F');continue}
     const ui=o.tch[di+'|'+p+'|'+t.id];if(ui===undefined)continue;const a=A(S.units[ui].a);const cl=a.secs.join('+');
-    doc.setTextColor(0);fit(cl,cw-1.4,10,true);doc.text(cl,x+cw/2,ry+3.5,{align:'center'});
-    doc.setTextColor(40);fit(a.sub,cw-1.4,8,true);doc.text(a.sub,x+cw/2,ry+rh-1.0,{align:'center'});doc.setTextColor(0)}});
+    doc.setTextColor(0);fit(cl,cw-1.4,12,true);doc.text(cl,x+cw/2,ry+rh/2-0.6,{align:'center'});
+    doc.setTextColor(40);fit(a.sub,cw-1.4,10,true);doc.text(a.sub,x+cw/2,ry+rh/2+3.8,{align:'center'});doc.setTextColor(0)}});
   const tb=ty+hh+S.days.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.35);
   for(let r=1;r<=S.days.length;r++){const yy=ty+hh+(r-1)*rh;doc.line(M,yy,M+W,yy)}
   doc.setLineWidth(0.6);doc.rect(M,ty,W,tb-ty);doc.setLineWidth(0.35);doc.line(M+dayW,ty,M+dayW,tb);
   for(let p=1;p<MP;p++){const x=M+dayW+cw*p;if(p===TF){doc.setLineWidth(1.4);doc.line(x,ty,x,tb);doc.setLineWidth(0.35)}else doc.line(x,ty,x,tb)}
-  {const sb=ty+hh+S.days.length*rh+7.2;doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(0);doc.text(dateText(),M,sb);signBlock(doc,M+W,sb,38,6)}
-  if(k<3&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
+  {const sb=ty+hh+S.days.length*rh+9;doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(0);doc.text(dateText(),M,sb);signBlock(doc,M+W,sb,48,8)}
+  if(k<2&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
  const pages=doc.getNumberOfPages();for(let pg=1;pg<=pages;pg++){doc.setPage(pg);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130);doc.text(`Page ${pg} of ${pages}`,105,294,{align:'center'})}
  await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
 
