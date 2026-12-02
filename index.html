@@ -16,8 +16,15 @@
    PICTURE: the routine grid itself, large, as soon as it is made
    COLOUR and TYPE: white paper, ink-blue rules, register red for clashes; Inter + Noto Sans Bengali
    LAYOUT: tab bar, one working panel, tables scroll sideways on phones */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10141f);--pan:light-dark(#f4f6fb,#182033);--ink:light-dark(#1a2033,#e8ecf6);--mut:light-dark(#5b6479,#9aa3b8);--line:light-dark(#c9d0e0,#2c3650);--blue:light-dark(#22356f,#9fb4ff);--red:light-dark(#c8102e,#ff6b7d);--ok:light-dark(#1d6b3a,#6fd49a);--tif:light-dark(#fff4d6,#3a3320)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root,:root[data-theme=dark],:root[data-theme=light]{color-scheme:light;--bg:#f6f8ff;--pan:#ffffff;--ink:#1a2033;--mut:#5b6479;--line:#d3d9ea;--blue:#2747b5;--red:#d1123f;--ok:#14854a;--tif:#ffe9a8;
+--g1:#2747b5;--g1l:#e6ecff;--g2:#0f8a6c;--g2l:#dcf6ee;--g3:#7b3fc4;--g3l:#efe5fb;--g4:#d4600f;--g4l:#ffeedd}
+header{background:linear-gradient(90deg,#2747b5,#7b3fc4)!important;border-bottom:5px solid #ffb703}
+nav{background:#fff!important}
+nav button.tg1{border-color:var(--g1);color:var(--g1);background:var(--g1l)}nav button.tg2{border-color:var(--g2);color:var(--g2);background:var(--g2l)}
+nav button.tg3{border-color:var(--g3);color:var(--g3);background:var(--g3l)}nav button.tg4{border-color:var(--g4);color:var(--g4);background:var(--g4l)}
+nav button.on.tg1{background:var(--g1);color:#fff}nav button.on.tg2{background:var(--g2);color:#fff}nav button.on.tg3{background:var(--g3);color:#fff}nav button.on.tg4{background:var(--g4);color:#fff}
+h2{color:var(--blue)}.card,.er{box-shadow:0 1px 3px rgba(30,50,120,.08)}th{background:#e6ecff!important;color:#1c2f80}
+button.pri{background:linear-gradient(90deg,#2747b5,#3f63d8)!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans Bengali",system-ui,sans-serif;overflow-x:clip}
 header{background:var(--blue);color:var(--bg);padding:16px max(4vw,14px)}
@@ -93,7 +100,10 @@ const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
 const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
-function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
+const TGRP={setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
+function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
+function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
 function vSetup(){return `<h2>Setup</h2><p class="hint">দিন, পিরিয়ড আর সেকশন। সোম–শুক্র ৭, শনি ৪ পিরিয়ড আগে থেকেই বসানো আছে।</p>
@@ -583,11 +593,11 @@ function secGrid(s,o){let h=`<table class="grid">${head()}`;
 S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<maxP();p++){
  if(p>=secP(s,di))h+='<td class="na"></td>';else{const i=o.sec[di+'|'+p+'|'+s];const sel=selCell&&selCell.s===s&&selCell.d===di&&selCell.p===p;
  if(i===undefined)h+=`<td class="emp ${sel?'sel':''}" data-cell="${esc(s)}|${di}|${p}">—</td>`;
- else{const a=A(S.units[i].a);const other=a.secs.filter(x=>x!==s);h+=`<td class="${sel?'sel':''}" data-cell="${esc(s)}|${di}|${p}"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}${other.length?' +'+esc(other.join('+')):''}</span></td>`}}
+ else{const a=A(S.units[i].a);const other=a.secs.filter(x=>x!==s);h+=`<td class="${sel?'sel':''}" style="background:${subCol(a.sub)}" data-cell="${esc(s)}|${di}|${p}"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}${other.length?' +'+esc(other.join('+')):''}</span></td>`}}
  if(p+1===+S.tiffin)h+='<td class="tf"></td>'}h+='</tr>'});return h+'</table>'}
 function tchGrid(t,o){let h=`<table class="grid">${head()}`;let c=0;
 S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<maxP();p++){
- if(p>=d.p)h+='<td class="na"></td>';else{const i=o.tch[di+'|'+p+'|'+t.id];if(i===undefined)h+='<td class="emp" style="cursor:default">—</td>';else{c++;const a=A(S.units[i].a);h+=`<td style="cursor:default"><span class="s">${esc(a.secs.join('+'))}</span><span class="t">${esc(a.sub)}</span></td>`}}
+ if(p>=d.p)h+='<td class="na"></td>';else{const i=o.tch[di+'|'+p+'|'+t.id];if(i===undefined)h+='<td class="emp" style="cursor:default">—</td>';else{c++;const a=A(S.units[i].a);h+=`<td style="cursor:default;background:${subCol(a.sub)}"><span class="s">${esc(a.secs.join('+'))}</span><span class="t">${esc(a.sub)}</span></td>`}}
  if(p+1===+S.tiffin)h+='<td class="tf"></td>'}h+='</tr>'});return {h:h+'</table>',c}}
 
 function noRoutine(){return S.units.length?'':'<p class="card">এখনও রুটিন বানানো হয়নি। "4. Make Routine" পাতায় যান।</p>'}
@@ -603,7 +613,7 @@ return `<h2>Master chart</h2>${noRoutine()}<div class="row np"><select id="vday"
 ${ds.map(di=>{const d=S.days[di];let h=`<div class="pg"><h3>${esc(S.school)} — ${esc(d.n)}</h3><div class="scroll"><table class="grid"><tr><th>Class</th>`;
 for(let p=1;p<=d.p;p++){h+=`<th>P${p}</th>`;if(p===+S.tiffin&&p<d.p)h+='<th class="tf"></th>'}h+='</tr>';
 S.secs.forEach(s=>{h+=`<tr><td class="dh">${esc(s)}</td>`;for(let p=0;p<d.p;p++){const i=o.sec[di+'|'+p+'|'+s];
- h+=p>=secP(s,di)?'<td class="na"></td>':i===undefined?'<td class="emp" style="cursor:default">—</td>':(a=>`<td style="cursor:default"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}</span></td>`)(A(S.units[i].a));
+ h+=p>=secP(s,di)?'<td class="na"></td>':i===undefined?'<td class="emp" style="cursor:default">—</td>':(a=>`<td style="cursor:default;background:${subCol(a.sub)}"><span class="s">${esc(a.sub)}</span><span class="t">${esc(code(T(a.tid)))}</span></td>`)(A(S.units[i].a));
  if(p+1===+S.tiffin&&p+1<d.p)h+='<td class="tf"></td>'}h+='</tr>'});
 return h+'</table></div></div>'}).join('')}
 <p class="hint">Short code: ${S.teachers.map(t=>`${esc(code(t))} = ${esc(t.name)}`).join(', ')}</p>`}
