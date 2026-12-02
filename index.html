@@ -99,8 +99,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
-const TGRP={setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TGRP={hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -519,7 +519,7 @@ if(!anyRule)return '';
 return `<div class="card"><b>Teacher conditions</b> — ${uniq.length?`<span class="bad">${uniq.length} not met</span><ul>${uniq.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<span class="good">all met</span>'}</div>`}
 function groupUn(un){const m={};un.forEach(id=>{const a=A(id);if(!a)return;const k=`${T(a.tid)?.name} — ${a.secs.join('+')} ${a.sub}`;m[k]=(m[k]||0)+1});return Object.entries(m).map(([k,v])=>`${k}: ${v} class(es) left out`)}
 
-function generate(){
+function generate(onlyTid){
 const D=S.days,lm={};
 const asg=S.assigns.filter(a=>a.tid&&T(a.tid)&&a.secs.length&&a.sub&&+a.pw>0).map(a=>({...a,dbl:isDbl(a),secs:a.secs.filter(s=>S.secs.includes(s))})).filter(a=>a.secs.length);
 const slots=[];D.forEach((d,di)=>{for(let p=0;p<d.p;p++)slots.push([di,p])});
@@ -528,7 +528,7 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
  const sec=new Map(),tch=new Map(),aDay={},tDay={},tWk={},tF={};const placed=[];const un=[];const fixed=new Set();const TF=+S.tiffin||0;
  const k=(d,p,x)=>d+'|'+p+'|'+x;
  const tload={};asg.forEach(a=>tload[a.tid]=(tload[a.tid]||0)+(+a.pw)*(a.dbl?2:1));
- let units=[];asg.forEach(a=>{for(let i=0;i<+a.pw;i++)units.push(a)});
+ let units=[];asg.forEach(a=>{for(let i=0;i<+a.pw;i++)units.push(a)});if(onlyTid)units=units.filter(a=>a.tid===onlyTid);
  units=units.map(a=>({a,r:a.secs.length*10+(tload[a.tid]/(T(a.tid).maxW||1))*5+(+a.pw)/2+Math.random()*3})).sort((x,y)=>y.r-x.r).map(x=>x.a);
  const can=(a,d,p,ign,half)=>{const t=T(a.tid);
   if(!half&&(aDay[a.id+d]||0)>=(+a.md||1)*(a.dbl?2:1))return false;
@@ -549,9 +549,11 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
   if(tch.has(k(d,p-1,a.tid))&&tch.has(k(d,p-2,a.tid)))s+=4;
   if(tch.has(k(d,p+1,a.tid))&&tch.has(k(d,p+2,a.tid)))s+=4;
   return s+Math.random()*1.5};
+ // only one teacher: keep everybody else's classes exactly where they are
+ if(onlyTid){const byId={};asg.forEach(a=>byId[a.id]=a);S.units.forEach(u=>{const a=byId[u.a];if(!a||a.tid===onlyTid)return;const i=placed.length;put(i,a,u.d,u.p);fixed.add(i)})}
  // first: give each teacher their minimum 1st periods
  const shortF={};
- S.teachers.forEach(t=>{const mn=num(t.minF);if(!mn)return;
+ (onlyTid?[T(onlyTid)]:S.teachers).forEach(t=>{const mn=num(t.minF);if(!mn)return;
   for(let n=0;n<mn;n++){let done=false;
    const days=D.map((_,i)=>i).filter(d=>D[d].p>0).sort((x,y)=>(tDay[t.id+x]||0)-(tDay[t.id+y]||0)+Math.random()-.5);
    for(let ui=0;ui<units.length&&!done;ui++){const a=units[ui];if(a.dbl||a.tid!==t.id||a.secs.length>1&&units.some(b=>b.tid===t.id&&b.secs.length===1))continue;
@@ -590,7 +592,20 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
  const sf=Object.values(shortF).reduce((x,y)=>x+y,0);
  if(!best||un.length+sf*3<best.un.length+best.sf*3){best={pl,un,sf}}
  if(!un.length&&!sf)break}
-S.units=best.pl.map(x=>({a:x.a.id,d:x.d,p:x.p,...(x.a.dbl?{h:1}:{})}));S.unplaced=best.un;selCell=null;save()}
+const prevUn=onlyTid?(S.unplaced||[]).filter(id=>A(id)&&A(id).tid!==onlyTid):[];
+S.units=best.pl.map(x=>({a:x.a.id,d:x.d,p:x.p,...(x.a.dbl?{h:1}:{})}));S.unplaced=[...prevUn,...best.un];selCell=null;
+snapshot(onlyTid?'Only '+(T(onlyTid)?.name||''):'All teachers');save()}
+/* ---------- SAVED ROUTINES (history) ---------- */
+const sigNow=()=>S.assigns.map(a=>a.id+':'+a.pw).sort().join('|');
+function snapshot(label){S.hist=S.hist||[];S.histN=(S.histN||0)+1;const d=new Date();
+ S.hist.push({n:S.histN,time:d.toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}),label,units:S.units.map(u=>({...u})),unplaced:[...(S.unplaced||[])],sig:sigNow()});
+ const keep=S.hist.filter(h=>h.star),rest=S.hist.filter(h=>!h.star).slice(-12);S.hist=[...keep,...rest].sort((a,b)=>a.n-b.n);S.histCur=S.histN}
+function vHist(){const H=(S.hist||[]).slice().reverse();return `<h2>Saved Routines</h2><p class="hint">প্রতিবার রুটিন বানালে এখানে নম্বর দিয়ে জমা থাকে (শেষ ১২টা; ★ দিলে মুছবে না)। আগেরটা ভালো লাগলে “Use this” চাপুন — সেটাই আবার চালু হবে।</p>
+${S.units.length?`<div class="row"><button id="hsave">Save current routine (with my changes)</button></div>`:''}
+${H.length?H.map(h=>`<div class="er" style="${h.n===S.histCur?'border:2px solid var(--g2)':''}"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">Routine #${h.n}</b> ${h.n===S.histCur?'<span class="good">— in use</span>':''}<br><span class="hint" style="margin:0">${esc(h.time)} · ${esc(h.label)} · ${h.units.length} placed${h.unplaced.length?`, <span class="bad">${h.unplaced.length} left out</span>`:''}${h.sig!==sigNow()?' · <span class="bad">teacher/subject data changed since</span>':''}</span></div>
+<div class="row"><button data-hstar="${h.n}" title="keep">${h.star?'★':'☆'}</button>${h.n===S.histCur?'':`<button class="pri" data-huse="${h.n}">Use this</button>`}<button class="dan" data-hdel="${h.n}">✕</button></div></div></div>`).join(''):'<p class="card">এখনও কোনো রুটিন জমা নেই। Make Routine চাপলে এখানে আসবে।</p>'}`}
+function useHist(n){const h=(S.hist||[]).find(x=>x.n===n);if(!h)return;const ok=h.units.filter(u=>A(u.a));S.units=ok.map(u=>({...u}));S.unplaced=h.unplaced.filter(id=>A(id));S.histCur=n;selCell=null;save();render();
+ msg(`Routine #${n} is back`+(ok.length<h.units.length?` (${h.units.length-ok.length} classes dropped — their subject lines were deleted)`:''))}
 
 /* ---------- OCCUPANCY ---------- */
 function occ(){const sec={},tch={};S.units.forEach((u,i)=>{const a=A(u.a);if(!a)return;a.secs.forEach(s=>sec[u.d+'|'+u.p+'|'+s]=i);tch[u.d+'|'+u.p+'|'+a.tid]=i});return {sec,tch}}
@@ -615,7 +630,7 @@ return `<h2>Class-wise routine</h2>${noRoutine()}<div class="row np"><select id=
 ${list.map(s=>`<div class="pg"><h3>${esc(S.school)} — Class ${esc(s)}</h3><div class="scroll">${secGrid(s,o)}</div></div>`).join('')}`}
 function vTeacher(){const o=occ();const list=view.tch==='all'?S.teachers:S.teachers.filter(t=>t.id===view.tch);
 return `<h2>Teacher-wise routine</h2>${noRoutine()}<div class="row np"><select id="vtch"><option value="all">All teachers</option>${S.teachers.map(t=>`<option value="${t.id}" ${view.tch===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
-${list.map(t=>{const g=tchGrid(t,o);return `<div class="pg"><h3>${esc(t.name)} (${esc(t.type)}) — ${g.c} classes / week, 1st period ${firstCount()[t.id]||0} days</h3><div class="scroll">${g.h}</div></div>`}).join('')}`}
+${list.map(t=>{const g=tchGrid(t,o);return `<div class="np row" style="margin-top:10px"><button data-tremake="${t.id}" style="color:var(--g2);border-color:var(--g2)">↻ Re-make only ${esc(t.name)}'s classes</button></div><div class="pg"><h3>${esc(t.name)} (${esc(t.type)}) — ${g.c} classes / week, 1st period ${firstCount()[t.id]||0} days</h3><div class="scroll">${g.h}</div></div>`}).join('')}`}
 function vMaster(){const o=occ();const ds=view.day==='all'?S.days.map((_,i)=>i):[+view.day];
 return `<h2>Master chart</h2>${noRoutine()}<div class="row np"><select id="vday"><option value="all">All days</option>${S.days.map((d,i)=>`<option value="${i}" ${String(view.day)===String(i)?'selected':''}>${esc(d.n)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
 ${ds.map(di=>{const d=S.days[di];let h=`<div class="pg"><h3>${esc(S.school)} — ${esc(d.n)}</h3><div class="scroll"><table class="grid"><tr><th>Class</th>`;
@@ -637,7 +652,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -650,7 +665,7 @@ async function saveFile(name,data,type){
  try{const b=data instanceof Blob?data:new Blob([data],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Downloading '+name)}catch(e){msg('Download blocked here')}}
 function dl(name,txt,type){saveFile(name,txt,type);return;try{const b=new Blob([txt],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Downloading '+name+' (যদি না হয়, Copy ব্যবহার করুন)')}catch(e){msg('Download blocked here — use Copy')}}
 function splitRow(l){return (l.includes('\t')?l.split('\t'):l.split(',')).map(x=>x.trim())}
-function clearRoutine(){S.units=[];S.unplaced=[]}
+function clearRoutine(){S.units=[];S.unplaced=[];S.histCur=0}
 
 document.addEventListener('click',e=>{const b=e.target.closest('button,a,td[data-cell]');if(!b)return;
 if(b.dataset.tab){tab=b.dataset.tab;selCell=null;render();scrollTo(0,0);return}
@@ -670,6 +685,11 @@ if(id==='pastea'){let n=0,bad=[];document.getElementById('pa').value.split(/\r?\
  const secs=(c[1]||'').split('+').map(x=>x.trim()).filter(Boolean);const miss=secs.filter(s=>!S.secs.includes(s));
  if(!t||!secs.length||miss.length){bad.push(l);return}S.assigns.push({id:uid(),tid:t.id,secs,sub:c[2]||'',pw:+c[3]||1,md:+c[4]||1});n++});
  clearRoutine();save();render();msg(n+' line(s) added'+(bad.length?`, ${bad.length} skipped (teacher or section name not found)`:''));return}
+if(b.dataset.tremake){const tid=b.dataset.tremake;msg('Re-making '+T(tid).name+'…');setTimeout(()=>{generate(tid);render();msg(T(tid).name+': new routine (#'+S.histCur+'). Others unchanged. Old one is in Saved Routines.')},30);return}
+if(b.dataset.huse){useHist(+b.dataset.huse);return}
+if(b.dataset.hdel){S.hist=(S.hist||[]).filter(h=>h.n!==+b.dataset.hdel);save();render();return}
+if(b.dataset.hstar){const h=(S.hist||[]).find(x=>x.n===+b.dataset.hstar);if(h)h.star=!h.star;save();render();return}
+if(id==='hsave'){snapshot('Saved by me');save();render();msg('Saved as Routine #'+S.histCur);return}
 if(id==='gen'){msg('Making routine…');setTimeout(()=>{generate();render();msg(S.unplaced.length?S.unplaced.length+' classes could not fit — see list':'Routine ready')},30);return}
 if(id==='clr'){clearRoutine();save();render();return}
 if(id==='prt'){try{window.print()}catch(e){msg('Print is blocked here — open the app file in Chrome to print')}return}
