@@ -104,12 +104,12 @@ ${S.days.map((d,i)=>`<tr><td>${esc(d.n)}</td><td class="n"><input type="number" 
 /* ---------- TEACHERS ---------- */
 function vTeachers(){const load=loadMap();return `<h2>Teachers</h2><p class="hint">প্রতি টিচারের সপ্তাহে সর্বোচ্চ কটা ক্লাস (Max/week) আর দিনে সর্বোচ্চ কটা (Max/day) লিখুন।</p>
 <div class="scroll"><table><tr><th>Name</th><th>Short code</th><th>Type</th><th class="n">Max / week</th><th class="n">Max / day</th><th class="n">Given in subjects</th><th></th></tr>
-${S.teachers.map(t=>{const g=load[t.id]||0;return `<tr><td><input data-tf="name" data-id="${t.id}" value="${esc(t.name)}"></td><td><input data-tf="code" data-id="${t.id}" value="${esc(t.code||'')}" style="width:80px"></td>
+${S.teachers.map(t=>{const g=load[t.id]||0;return `<tr><td><input data-tf="name" data-id="${t.id}" value="${esc(t.name)}" style="min-width:240px;font-size:17px"></td><td><input data-tf="code" data-id="${t.id}" value="${esc(t.code||'')}" style="width:80px"></td>
 <td><select data-tf="type" data-id="${t.id}">${['Permanent','Para','Contractual'].map(x=>`<option ${t.type===x?'selected':''}>${x}</option>`).join('')}</select></td>
 <td class="n"><input type="number" min="0" data-tf="maxW" data-id="${t.id}" value="${t.maxW}" style="width:80px"></td>
 <td class="n"><input type="number" min="1" data-tf="maxD" data-id="${t.id}" value="${t.maxD}" style="width:80px"></td>
 <td class="n ${g>t.maxW||(num(t.minW)&&g<num(t.minW))?'bad':''}">${g}${g>t.maxW?' (over)':''}${num(t.minW)&&g<num(t.minW)?` (min ${num(t.minW)})`:''}</td><td><button class="dan" data-delt="${t.id}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="7">No teachers yet.</td></tr>'}
-</table></div><div class="row" style="margin-top:10px"><button class="pri" id="addt">+ Add teacher</button></div>
+</table></div><div class="card" style="margin-top:12px"><b>Add a new teacher</b><p class="hint">পুরো নাম লিখে Add চাপুন। বাকি ঘর উপরের তালিকায় পরে ভরবেন।</p><input id="newtname" placeholder="Full name, e.g. Amit Ghosh" style="width:100%;font-size:18px;min-height:52px;margin-bottom:8px"><button class="pri" id="addt" style="width:100%">+ Add teacher</button></div>
 <div class="card np"><b>Paste from Excel</b><p class="hint">Excel থেকে কপি করে এখানে পেস্ট করুন। কলাম: Name, Code, Type, MaxPerWeek, MaxPerDay</p>
 <textarea id="pt" placeholder="Pankaj Kumar Mondal	PKM	Permanent	30	6"></textarea><div class="row"><button id="pastet">Add these teachers</button><button id="tplt">Copy Excel header</button></div></div>`}
 
@@ -623,7 +623,7 @@ if(b.dataset.tab){tab=b.dataset.tab;selCell=null;render();scrollTo(0,0);return}
 if(b.dataset.delsec!==undefined){e.preventDefault();const s=S.secs[+b.dataset.delsec];if(S.assigns.some(a=>a.secs.includes(s))){msg(s+' is used in Subjects — remove it there first');return}S.secs.splice(+b.dataset.delsec,1);clearRoutine();save();render();return}
 const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
-if(id==='addt'){S.teachers.push({id:uid(),name:'Teacher '+(S.teachers.length+1),code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
+if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
 if(b.dataset.delt){const t=T(b.dataset.delt);if(S.assigns.some(a=>a.tid===t.id)){msg('Remove this teacher\'s subject lines first');return}S.teachers=S.teachers.filter(x=>x!==t);save();render();return}
 if(id==='pastet'){let n=0;document.getElementById('pt').value.split(/\r?\n/).forEach(l=>{const c=splitRow(l);if(!c[0]||/^name$/i.test(c[0]))return;const ty=(c[2]||'Permanent').toLowerCase();
  S.teachers.push({id:uid(),name:c[0],code:c[1]||'',type:ty.startsWith('para')?'Para':ty.startsWith('con')?'Contractual':'Permanent',maxW:+c[3]||30,maxD:+c[4]||6});n++});save();render();msg(n+' teacher(s) added');return}
