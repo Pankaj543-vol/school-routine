@@ -88,7 +88,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}
 
 /* ---------- SETUP ---------- */
@@ -243,6 +243,42 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
   if(k<3&&i<list.length-1){doc.setLineDashPattern([1.5,1.5],0);doc.setDrawColor(160);doc.line(4,y0+BH,206,y0+BH);doc.setLineDashPattern([],0)}});
  const pages=doc.getNumberOfPages();for(let pg=1;pg<=pages;pg++){doc.setPage(pg);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130);doc.text(`Page ${pg} of ${pages}`,105,294,{align:'center'})}
  await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
+
+/* ---------- TEACHER SUMMARY: fairness overview ---------- */
+function tStats(){const o=occ();return S.teachers.map(t=>{const mine=S.units.filter(u=>A(u.a)?.tid===t.id);
+ const perDay=S.days.map((_,di)=>mine.filter(u=>u.d===di).length);
+ const avail=S.days.reduce((n,d,di)=>n+((t.off||[]).includes(di)?0:d.p),0);
+ const first=mine.filter(u=>u.p===0).length,last=mine.filter(u=>u.p===S.days[u.d].p-1).length;
+ let row=0;mine.forEach(u=>{row=Math.max(row,runNow(o,t.id,u.d,u.p))});
+ const by={};mine.forEach(u=>{const a=A(u.a);const k=a.secs.join('+')+' '+a.sub;by[k]=(by[k]||0)+1});
+ return {t,total:mine.length,perDay,free:avail-mine.length,first,last,row,by}})}
+function vTSum(){if(!S.units.length)return `<h2>Teacher Summary</h2>${noRoutine()}`;
+ const st=tStats();const avg=st.reduce((n,x)=>n+x.total,0)/(st.length||1);const avgF=st.reduce((n,x)=>n+x.free,0)/(st.length||1);
+ const flag=(v,a)=>Math.abs(v-a)>=4?(v>a?'bad':'good'):'';
+ return `<h2>Teacher Summary</h2><p class="hint">কে কত ক্লাস পেলেন, কোন সেকশনে, কটা ফাঁকা পিরিয়ড — সবার পাশাপাশি, যাতে কারও প্রতি অবিচার না হয়। গড়ের চেয়ে ৪ বা বেশি ক্লাস বেশি হলে লাল, কম হলে সবুজ।</p>
+<div class="card"><div class="row"><span>Average classes / week: <b>${avg.toFixed(1)}</b></span><span>Average free periods: <b>${avgF.toFixed(1)}</b></span><button id="tspdf">Download summary PDF</button></div></div>
+<div class="scroll"><table><tr><th>Teacher</th><th class="n">Classes</th>${S.days.map(d=>`<th class="n">${esc(d.n)}</th>`).join('')}<th class="n">Free</th><th class="n">1st P</th><th class="n">Last P</th><th class="n">Most in a row</th></tr>
+${st.map(x=>`<tr><td>${esc(x.t.name)}</td><td class="n ${flag(x.total,avg)}">${x.total}</td>${x.perDay.map((c,di)=>`<td class="n">${(x.t.off||[]).includes(di)?'off':c}</td>`).join('')}<td class="n">${x.free}</td><td class="n">${x.first}</td><td class="n">${x.last}</td><td class="n">${x.row}</td></tr>`).join('')}
+</table></div>
+<h3 style="margin-top:18px">Classes by section</h3>
+${st.map(x=>`<div class="er"><div class="eh"><b>${esc(x.t.name)}</b> <span class="hint">— ${x.total} classes, ${x.free} free</span></div><div class="secs">${Object.entries(x.by).sort().map(([k,v])=>`<label>${esc(k)}: <b>${v}</b></label>`).join('')||'<span class="hint">No classes</span>'}</div></div>`).join('')}`}
+async function makeSummaryPdf(){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
+ const st=tStats();const doc=new J.jsPDF({unit:'mm',format:'a4',orientation:'landscape'});const M=8,PW=297,W=PW-2*M;
+ const cols=[['Teacher',46],['Classes',15],...S.days.map(d=>[d.n,11]),['Free',12],['1st P',12],['Last P',12],['Row',11]];
+ const fixed=cols.reduce((n,c)=>n+c[1],0);cols.push(['Classes by section (class subject: count)',W-fixed]);
+ const head=y=>{doc.setFillColor(34,53,111);doc.rect(M,y,W,7,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(9);let x=M;cols.forEach(([h,w])=>{doc.text(h,x+1.5,y+4.8);x+=w});doc.setTextColor(0)};
+ doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text((S.school||'')+'  -  Teacher Summary',M,M+5);
+ const avg=st.reduce((n,x)=>n+x.total,0)/(st.length||1);doc.setFontSize(9);doc.text(`Average classes/week: ${avg.toFixed(1)}`,M+W,M+5,{align:'right'});
+ let y=M+9;head(y);y+=7;
+ st.forEach((x,i)=>{const txt=Object.entries(x.by).sort().map(([k,v])=>k+': '+v).join(',  ');doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+  const lines=doc.splitTextToSize(txt||'-',cols[cols.length-1][1]-3);const rh=Math.max(7,lines.length*3.8+3);
+  if(y+rh>210-M){doc.addPage();y=M;head(y);y+=7}
+  if(i%2){doc.setFillColor(242,244,249);doc.rect(M,y,W,rh,'F')}
+  let cx=M;const vals=[x.t.name,x.total,...x.perDay.map((c,di)=>(x.t.off||[]).includes(di)?'off':c),x.free,x.first,x.last,x.row];
+  vals.forEach((v,k)=>{doc.setFont('helvetica','bold');doc.setFontSize(k?9.5:9);doc.text(String(v),cx+1.5,y+4.8,k?{}:{maxWidth:cols[0][1]-2});cx+=cols[k][1]});
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text(lines,cx+1.5,y+4.6);
+  doc.setDrawColor(150);doc.setLineWidth(0.2);doc.line(M,y+rh,M+W,y+rh);y+=rh});
+ await saveFile('Teacher-Summary.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- MASTER PDF: A4 per day, or whole week on A3 ---------- */
 function vMPdf(){return `<h2>Master PDF</h2><p class="hint">পুরো স্কুলের রুটিন। ঘরে বিষয় আর টিচারের ছোট নাম (Code); নিচে Code-এর তালিকা।</p>${noRoutine()}
@@ -492,7 +528,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
@@ -533,6 +569,7 @@ if(id==='dlb'){dl('routine-backup.json',JSON.stringify(S),'application/json');re
 if(id==='rst'){restore(document.getElementById('rb').value);return}
 if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].join('\t'))].join('\n'),'Routine table copied');return}
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
+if(id==='tspdf'){msg('Making PDF…');makeSummaryPdf();return}
 if(id==='mpa3'||id==='mpa4'){msg('Making PDF…');makeMasterPdf(id==='mpa3'?'a3':'a4');return}
 if(id==='tpall'){tpSel=new Set(S.teachers.map(t=>t.id));render();return}
 if(id==='tpnone'){tpSel=new Set();render();return}
