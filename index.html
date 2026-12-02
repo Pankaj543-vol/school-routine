@@ -99,7 +99,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
 const TGRP={hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
@@ -652,8 +652,33 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
-function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');document.getElementById('app').innerHTML=V[tab]()}
+const V={lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
+ if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
+  app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
+/* ---------- LOCK WITH PASSWORD ---------- */
+const LOCKP=new Set(['setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const ALLOW=new Set(['vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
+let unlocked=false,lockMsg='',newRec='';
+const isLocked=()=>!!(S.lock&&!unlocked);
+async function sha(x){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=2166136261;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'f'+h.toString(16)}}
+function vLock(){const L=S.lock;
+ if(newRec)return `<h2>Lock</h2><div class="card" style="border:2px solid #d4600f"><b>Recovery code — খাতায় লিখে রাখুন</b><p style="font-size:28px;font-weight:700;letter-spacing:2px;margin:10px 0">${esc(newRec)}</p><p class="hint">পাসওয়ার্ড ভুলে গেলে এই কোড দিয়ে খোলা যাবে। এটা আর দেখানো হবে না।</p><button class="pri" id="lkok">I wrote it down — lock now</button></div>`;
+ if(!L)return `<h2>Lock</h2><p class="hint">পাসওয়ার্ড দিয়ে টিচার আর ক্লাসের তথ্য লক করুন। লক থাকলে Setup, Teachers, Subject List, Easy Entry, Subjects, 3A, Section Periods, Conditions, Excel আপলোড, Restore আর Delete everything বদলানো যাবে না। রুটিন বানানো, দেখা আর PDF চলবে।</p>
+<div class="card"><label>Password (at least 4 letters or numbers)<br><input id="lkp1" type="password" autocomplete="new-password" style="width:min(320px,100%)"></label><br><br><label>Same password again<br><input id="lkp2" type="password" autocomplete="new-password" style="width:min(320px,100%)"></label><br><br><button class="pri" id="lkset">Set password</button> <span class="bad">${esc(lockMsg)}</span></div>`;
+ if(isLocked())return `<h2>🔒 Locked</h2><div class="card"><label>Password or recovery code<br><input id="lkin" type="password" autocomplete="current-password" style="width:min(320px,100%)"></label><br><br><button class="pri" id="lkun">Unlock</button> <span class="bad">${esc(lockMsg)}</span></div>`;
+ return `<h2>🔓 Unlocked</h2><p class="hint">এখন তথ্য বদলানো যাবে। কাজ শেষে Lock now চাপুন। অ্যাপ বন্ধ করে খুললে নিজে থেকেই আবার লক হবে।</p>
+<div class="row"><button class="pri" id="lknow">🔒 Lock now</button><button id="lkchg">Change password</button><button class="dan" id="lkdel">Remove lock</button></div><p class="bad">${esc(lockMsg)}</p>`}
+async function lockAct(id){lockMsg='';
+ if(id==='lkset'){const a=document.getElementById('lkp1').value,b=document.getElementById('lkp2').value;if(a.length<4){lockMsg='At least 4 letters or numbers';return render()}if(a!==b){lockMsg='The two passwords are not the same';return render()}
+  const salt=uid()+uid();const rc='RT-'+String(Math.floor(1000+Math.random()*9000))+'-'+String(Math.floor(1000+Math.random()*9000));
+  S.lock={salt,h:await sha(salt+a),r:await sha(salt+rc)};newRec=rc;unlocked=true;save();return render()}
+ if(id==='lkok'){newRec='';unlocked=false;render();return msg('Data locked')}
+ if(id==='lkun'){const v=document.getElementById('lkin').value.trim();const L=S.lock;const hv=await sha(L.salt+v);
+  if(hv===L.h||hv===L.r||(await sha(L.salt+v.toUpperCase()))===L.r){unlocked=true;render();return msg('Unlocked')}lockMsg='Wrong password';return render()}
+ if(id==='lknow'){unlocked=false;render();return msg('Data locked')}
+ if(id==='lkchg'){if(isLocked())return;S.lock=null;save();lockMsg='';render();return msg('Set a new password')}
+ if(id==='lkdel'){const b=document.getElementById('lkdel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove lock';return}S.lock=null;unlocked=false;save();render();return msg('Lock removed')}}
 function copy(txt,ok){try{navigator.clipboard.writeText(txt).then(()=>msg(ok),()=>fallbackCopy(txt,ok))}catch(e){fallbackCopy(txt,ok)}}
 function fallbackCopy(txt,ok){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');msg(ok)}catch(e){msg('Copy failed')}t.remove()}
 async function saveFile(name,data,type){
@@ -685,6 +710,7 @@ if(id==='pastea'){let n=0,bad=[];document.getElementById('pa').value.split(/\r?\
  const secs=(c[1]||'').split('+').map(x=>x.trim()).filter(Boolean);const miss=secs.filter(s=>!S.secs.includes(s));
  if(!t||!secs.length||miss.length){bad.push(l);return}S.assigns.push({id:uid(),tid:t.id,secs,sub:c[2]||'',pw:+c[3]||1,md:+c[4]||1});n++});
  clearRoutine();save();render();msg(n+' line(s) added'+(bad.length?`, ${bad.length} skipped (teacher or section name not found)`:''));return}
+if(['lkset','lkok','lkun','lknow','lkchg','lkdel'].includes(id)){lockAct(id);return}
 if(b.dataset.tremake){const tid=b.dataset.tremake;msg('Re-making '+T(tid).name+'…');setTimeout(()=>{generate(tid);render();msg(T(tid).name+': new routine (#'+S.histCur+'). Others unchanged. Old one is in Saved Routines.')},30);return}
 if(b.dataset.huse){useHist(+b.dataset.huse);return}
 if(b.dataset.hdel){S.hist=(S.hist||[]).filter(h=>h.n!==+b.dataset.hdel);save();render();return}
