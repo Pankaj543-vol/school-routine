@@ -145,11 +145,13 @@ ${S.assigns.map(a=>`<tr><td><select data-af="tid" data-id="${a.id}"><option valu
 const CLS=['V','VI','VII','VIII','IX','X','XI','XII'];
 function defSubjects(){const L=(n,a,b)=>({n,c:CLS.slice(CLS.indexOf(a),CLS.indexOf(b)+1)});
  return [L('Bengali','V','XII'),L('English','V','XII'),L('Mathematics','V','XII'),L('Physical Science','V','X'),L('Life Science','V','X'),L('History','V','XII'),L('Geography','V','XII'),
- L('Environment','V','X'),L('Work Education','V','X'),L('Physical Education','V','X'),L('Sanskrit','V','XII'),L('Computer','V','X'),L('Arabic','VII','VIII'),
+ L('Science','V','X'),L('Paribesh','V','VIII'),L('Environment','V','X'),L('Work Education','V','X'),L('Physical Education','V','X'),L('Sanskrit','V','XII'),L('Computer','V','X'),L('Arabic','VII','VIII'),
  L('Physics','XI','XII'),L('Chemistry','XI','XII'),L('Biology','XI','XII'),L('Computer Science','XI','XII'),L('Political Science','XI','XII'),L('Philosophy','XI','XII'),
  L('Education','XI','XII'),L('Economics','XI','XII'),L('Nutrition','XI','XII')]}
 function subjList(){if(!S.subjects)S.subjects=defSubjects();
  if(!S.subjMig1){S.subjMig1=1;['Physics Practical','Chemistry Practical','Biology Practical'].forEach(n=>{if(!S.subjects.some(x=>x.n===n))S.subjects.push({n,c:['XI','XII'],dbl:true})})}
+ if(!S.subjMig2){S.subjMig2=1;const ins=(n,c)=>{if(!S.subjects.some(x=>x.n.toLowerCase()===n.toLowerCase())){const i=S.subjects.findIndex(x=>x.n==='Environment');S.subjects.splice(i<0?S.subjects.length:i,0,{n,c})}};
+  ins('Science',['V','VI','VII','VIII','IX','X']);ins('Paribesh',['V','VI','VII','VIII'])}
  return S.subjects}
 function isDbl(a){if(!a)return false;if(a.dbl===false)return false;if(a.dbl)return true;const x=(S.subjects||[]).find(y=>y.n===a.sub);return !!(x&&x.dbl)}
 const pwP=a=>(+a.pw||0)*(isDbl(a)?2:1);
