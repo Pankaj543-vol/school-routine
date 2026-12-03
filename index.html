@@ -238,7 +238,7 @@ return `<h2>Teacher's Classes</h2><p class="hint">একজন টিচার �
 let XL=null,xlPrev=null;
 function loadXL(){if(window.XLSX)return Promise.resolve(window.XLSX);if(XL)return XL;
  XL=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XL=null;no(new Error('Excel tool could not load — check internet'))};document.head.appendChild(sc)});return XL}
-const TH=['Name','Code','Type','MaxPerWeek','MaxPerDay','Min1stPeriod','Max1stPeriod','MaxInARow','OffDays','MinPerWeek','DayTimes','NotAvailable'];
+const TH=['Name','Code','Type','MaxPerWeek','MaxPerDay','Min1stPeriod','Max1stPeriod','MaxInARow','OffDays','MinPerWeek','DayTimes','NotAvailable','FirstPeriodClass'];
 const CH=['TeacherName','Sections','Subject','PeriodsPerWeek','MaxSameDay','ChoiceGroup'];
 function vExcel(){return `<h2>Excel Download / Upload</h2>
 <p class="hint">Excel ফাইলটা ডাউনলোড করে কম্পিউটারে ভরুন, তারপর এখানে আপলোড করুন। ফাইলে এখনকার সব টিচার আর ক্লাস আগে থেকেই ভরা থাকবে।</p>
@@ -253,20 +253,20 @@ ${p.errs.length?`<p class="bad">${p.errs.length} problem(s) — these rows will 
 <p class="hint">"Use this file" চাপলে অ্যাপের টিচার আর ক্লাসের তালিকা এই ফাইল দিয়ে বদলে যাবে (রুটিন নতুন করে বানাতে হবে)। Setup-এর দিন-পিরিয়ড-সেকশন যেমন আছে থাকবে।</p>
 <div class="row"><button class="pri" id="xuse" ${p.teachers.length?'':'disabled'}>Use this file</button><button id="xcancel">Cancel</button></div></div>`}
 async function xlDownload(){let X;try{X=await loadXL()}catch(e){return msg(e.message)}
- const tRows=[TH,...S.teachers.map(t=>[t.name,t.code||'',t.type,+t.maxW,+t.maxD,t.minF??'',t.maxF??'',t.maxRow??'',(t.off||[]).map(i=>S.days[i]?.n).filter(Boolean).join(','),t.minW??'',Object.entries(t.dayPref||{}).map(([d,r])=>S.days[d]?S.days[d].n+':'+r[0]+'-'+r[1]:'').filter(Boolean).join(', '),Object.entries(t.block||{}).map(([d,ps])=>S.days[d]?S.days[d].n+':'+ps.slice().sort((a,b)=>a-b).map(p=>p+1).join(','):'').filter(Boolean).join('; ')])];
+ const tRows=[TH,...S.teachers.map(t=>[t.name,t.code||'',t.type,+t.maxW,+t.maxD,t.minF??'',t.maxF??'',t.maxRow??'',(t.off||[]).map(i=>S.days[i]?.n).filter(Boolean).join(','),t.minW??'',Object.entries(t.dayPref||{}).map(([d,r])=>S.days[d]?S.days[d].n+':'+r[0]+'-'+r[1]:'').filter(Boolean).join(', '),Object.entries(t.block||{}).map(([d,ps])=>S.days[d]?S.days[d].n+':'+ps.slice().sort((a,b)=>a-b).map(p=>p+1).join(','):'').filter(Boolean).join('; '),fsList(t).join(', ')])];
  const gnum={};let gn=0;const cRows=[CH,...S.assigns.map(a=>[T(a.tid)?.name||'',a.secs.join('+'),a.sub,+a.pw,+a.md,a.grp?'G'+(gnum[a.grp]=gnum[a.grp]||++gn):''])];
  const sRows=[['Section names (copy exactly)'],...S.secs.map(x=>[x]),[],['Day names for OffDays'],...S.days.map(d=>[d.n])];
  const help=[['How to fill this file'],[],
  ['Sheet "Teachers" — one row per teacher'],['Name','Full name. Must be the same in the Classes sheet.'],['Code','Short name shown in the routine, e.g. PKM (optional)'],
  ['Type','Permanent, Para or Contractual'],['MaxPerWeek','Most classes this teacher can take in a week, e.g. 30'],['MaxPerDay','Most classes in one day, e.g. 6'],
  ['Min1stPeriod','At least this many days with 1st period (blank = no rule)'],['Max1stPeriod','At most this many days with 1st period (0 = never, blank = no rule)'],
- ['MaxInARow','Most classes one after another without a break (blank = no rule)'],['OffDays','Days with no class, e.g. Sat or Mon,Sat (blank = none)'],['NotAvailable','Periods the teacher cannot take, e.g. Mon:1,2; Thu:7 (blank = none)'],['DayTimes','Preferred periods per day, e.g. Mon:1-4, Wed:5-7 (blank = any time)'],['MinPerWeek','At least this many classes in the week, e.g. 28 (blank = no rule)'],[],
+ ['MaxInARow','Most classes one after another without a break (blank = no rule)'],['OffDays','Days with no class, e.g. Sat or Mon,Sat (blank = none)'],['FirstPeriodClass','Classes where the 1st period goes, e.g. VII-A, VIII-A (blank = any)'],['NotAvailable','Periods the teacher cannot take, e.g. Mon:1,2; Thu:7 (blank = none)'],['DayTimes','Preferred periods per day, e.g. Mon:1-4, Wed:5-7 (blank = any time)'],['MinPerWeek','At least this many classes in the week, e.g. 28 (blank = no rule)'],[],
  ['Sheet "Classes" — one row for each class + subject a teacher takes'],['TeacherName','Same name as in Teachers sheet'],
  ['Sections','Section name from the Sections sheet, e.g. IX-A. Two sections taught together: XI-Sci+XI-Arts'],
  ['Subject','e.g. Math. Practicals: write e.g. Physics Practical - each one takes 2 periods together'],['PeriodsPerWeek','How many classes in a week, e.g. 6. For a practical: how many practicals (2 periods each)'],['ChoiceGroup','Same mark (e.g. G1) on lines taught at the same time, e.g. Sanskrit and Arabic of VII-A'],['MaxSameDay','Most times this subject in one day for that section, usually 1'],[],
  ['Example: one teacher, three rows'],['Pankaj Kumar Mondal','IX-A','Math',6,1],['Pankaj Kumar Mondal','X','Math',6,1],['Pankaj Kumar Mondal','XI-Sci+XI-Arts','Bengali',5,1]];
  const wb=X.utils.book_new();const add=(rows,name,w)=>{const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
- add(tRows,'Teachers',[26,8,13,12,11,13,13,11,14,12,24,24]);add(cRows,'Classes',[26,18,16,15,12]);add(sRows,'Sections',[30]);add(help,'Help',[34,70]);
+ add(tRows,'Teachers',[26,8,13,12,11,13,13,11,14,12,24,24,18]);add(cRows,'Classes',[26,18,16,15,12]);add(sRows,'Sections',[30]);add(help,'Help',[34,70]);
  const buf=X.write(wb,{bookType:'xlsx',type:'array'});
  await saveFile('Routine-Teachers-Data.xlsx',new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
 async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.message)}
@@ -281,7 +281,7 @@ async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.m
   const off=[];String(r[8]).split(/[,\s]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const di=S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===x.toLowerCase().slice(0,3));if(di<0)errs.push(`Teachers row ${row}: off day "${x}" not known`);else if(!off.includes(di))off.push(di)});
   const mw=nn(r[3],row,'MaxPerWeek',0),md=nn(r[4],row,'MaxPerDay',1);
   teachers.push({id:old?old.id:uid(),name,code:String(r[1]).trim(),type:ty.startsWith('para')?'Para':ty.startsWith('con')?'Contractual':'Permanent',
-   maxW:mw===''?30:mw,maxD:md===''?6:md,minF:nn(r[5],row,'Min1stPeriod',0),maxF:nn(r[6],row,'Max1stPeriod',0),maxRow:nn(r[7],row,'MaxInARow',1),off,minW:nn(r[9],row,'MinPerWeek',0),dayPref:(()=>{const dp={};String(r[10]||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:?\s*P?(\d+)\s*-\s*P?(\d+)$/);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: DayTimes "${x}" not understood — write like Mon:1-4`);return}let a=+m[2],b=+m[3];if(a>b)[a,b]=[b,a];dp[di]=[a,b]});return dp})(),block:(()=>{const bk={};String(r[11]||'').split(';').map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:\s*([\d,\sP]+)$/i);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: NotAvailable "${x}" not understood — write like Mon:1,2; Thu:7`);return}bk[di]=[...new Set(m[2].split(/[,\s]+/).map(v=>parseInt(v.replace(/p/i,''))-1).filter(v=>v>=0))]});return bk})()})});
+   maxW:mw===''?30:mw,maxD:md===''?6:md,minF:nn(r[5],row,'Min1stPeriod',0),maxF:nn(r[6],row,'Max1stPeriod',0),maxRow:nn(r[7],row,'MaxInARow',1),off,minW:nn(r[9],row,'MinPerWeek',0),dayPref:(()=>{const dp={};String(r[10]||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:?\s*P?(\d+)\s*-\s*P?(\d+)$/);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: DayTimes "${x}" not understood — write like Mon:1-4`);return}let a=+m[2],b=+m[3];if(a>b)[a,b]=[b,a];dp[di]=[a,b]});return dp})(),block:(()=>{const bk={};String(r[11]||'').split(';').map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:\s*([\d,\sP]+)$/i);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: NotAvailable "${x}" not understood — write like Mon:1,2; Thu:7`);return}bk[di]=[...new Set(m[2].split(/[,\s]+/).map(v=>parseInt(v.replace(/p/i,''))-1).filter(v=>v>=0))]});return bk})(),firstSecs:(()=>{const v=String(r[12]||'').trim();if(!v)return [];const ks=secKeys();const out=[];v.split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=ks.find(k=>k.toLowerCase()===x.toLowerCase());if(!m)errs.push(`Teachers row ${row}: FirstPeriodClass "${x}" not found`);else out.push(m)});return out})()})});
  cr.slice(1).forEach((r,i)=>{const row=i+2;const tn=String(r[0]).trim();if(!tn&&blank(r[1])&&blank(r[2]))return;
   const t=teachers.find(x=>x.name.toLowerCase()===tn.toLowerCase());if(!t){errs.push(`Classes row ${row}: teacher "${tn}" is not in Teachers sheet`);return}
   const secs=String(r[1]).split('+').map(x=>x.trim()).filter(Boolean).map(x=>S.secs.find(s=>s.toLowerCase()===x.toLowerCase())||'?'+x);
@@ -441,6 +441,7 @@ function vCond(){if(!S.teachers.length)return `<h2>Teacher Conditions</h2><p cla
 return `<h2>Teacher Conditions</h2><p class="hint">যে ঘর ফাঁকা রাখবেন, সেই নিয়ম ওই টিচারের জন্য খাটবে না। রুটিন বানানোর সময় অ্যাপ এগুলো মেনে চলবে।</p>
 <div class="card"><b>What each box means</b><ul style="margin:6px 0;padding-left:20px">
 <li><b>Min 1st period</b> — সপ্তাহে অন্তত কটা দিন ১ম পিরিয়ড নিতেই হবে (যেমন ক্লাস টিচার: 2 বা 6)।</li>
+<li><b>1st period in class</b> — ১ম পিরিয়ড কোন কোন ক্লাসে হবে; একাধিক ক্লাসে টিক দেওয়া যায় (যেমন VII-A আর VIII-A)। ক্লাস বাছলে Min 1st period ফাঁকা থাকলে নিজে থেকে রোজ (কাজের দিনগুলো) বসে যায়।</li>
 <li><b>Max 1st period</b> — সপ্তাহে বড়জোর কটা দিন ১ম পিরিয়ড। 0 লিখলে কোনোদিন ১ম পিরিয়ড পাবেন না।</li>
 <li><b>Min / week</b> — সপ্তাহে অন্তত কটা ক্লাস পাবেন (যেমন 28)। সর্বোচ্চটা Teachers পাতার Max / week। কম পড়লে অ্যাপ লাল করে জানাবে, আর Empty Periods পাতায় এই টিচারকে আগে দেখাবে।</li>
 <li><b>Max in a row</b> — একটানা (বিশ্রাম ছাড়া) বড়জোর কটা ক্লাস। টিফিন পড়লে গোনা নতুন করে শুরু।</li>
@@ -450,9 +451,12 @@ return `<h2>Teacher Conditions</h2><p class="hint">যে ঘর ফাঁকা
 ${S.teachers.map(t=>`<div class="er"><div class="eh"><b>${esc(t.name)}</b> <span class="hint">(${esc(t.type)})</span></div>
 <div class="row"><label>Min 1st period <input type="number" min="0" data-cf="minF" data-id="${t.id}" value="${esc(t.minF??'')}" placeholder="—" style="width:70px"></label>
 <label>Max 1st period <input type="number" min="0" data-cf="maxF" data-id="${t.id}" value="${esc(t.maxF??'')}" placeholder="—" style="width:70px"></label>
+<div style="width:100%"><span class="hint" style="margin:0">1st period in class (one or more): </span><div class="secs">${(()=>{const fs=fsList(t);const ks=[...new Set(S.assigns.filter(a=>a.tid===t.id&&!isDbl(a)).map(a=>a.secs.join('+')))];fs.forEach(k=>{if(!ks.includes(k))ks.push(k)});
+ return ks.length?ks.map(k=>`<label><input type="checkbox" data-fsec="${t.id}|${esc(k)}" ${fs.includes(k)?'checked':''}> ${esc(keyName(k))}</label>`).join(''):'<span class="hint" style="margin:0">আগে Easy Entry-তে এই টিচারের ক্লাস দিন</span>'})()}</div></div>
 <label>Min / week <input type="number" min="0" data-cf="minW" data-id="${t.id}" value="${esc(t.minW??'')}" placeholder="—" style="width:70px"></label>
 <label>Max in a row <input type="number" min="1" data-cf="maxRow" data-id="${t.id}" value="${esc(t.maxRow??'')}" placeholder="—" style="width:70px"></label></div>
 <div class="secs" style="margin-top:8px">Off days: ${S.days.map((d,i)=>`<label><input type="checkbox" data-coff="${t.id}" value="${i}" ${(t.off||[]).includes(i)?'checked':''}> ${esc(d.n)}</label>`).join('')}</div>${prefRow(t)}${blockRow(t)}</div>`).join('')}`}
+const fsList=t=>t.firstSecs||(t.firstSec?[t.firstSec]:[]);
 const blocked=(t,d,p)=>((t.block||{})[d]||[]).includes(p);
 function blockRow(t){const bl=t.block||{};const sum=S.days.map((d,i)=>(bl[i]||[]).length?d.n+' '+bl[i].slice().sort((a,b)=>a-b).map(p=>'P'+(p+1)).join(','):'').filter(Boolean).join('; ');
  return `<details style="margin-top:8px" ${view.bo===t.id?'open':''} data-bo="${t.id}"><summary style="cursor:pointer;font-size:14px"><b>Not available periods</b> <span class="hint" style="margin:0">${sum?esc(sum):'none'}</span></summary>
@@ -534,6 +538,7 @@ ${S.secs.map(s=>{const f=secFill[s]||0,e=secSlots(s)-f;return `<tr><td>${esc(s)}
 function condReport(){const fc=firstCount();const o=occ();const rows=[];
 S.teachers.forEach(t=>{const f=fc[t.id]||0,mn=num(t.minF),mx=num(t.maxF);
  if(mn!==null&&f<mn)rows.push(`${t.name}: 1st period ${f} days — minimum ${mn} not met`);
+ if(fsList(t).length&&mn){const fc2=S.units.filter(u=>u.p===0&&A(u.a)?.tid===t.id&&fsList(t).includes(A(u.a).secs.join('+'))).length;if(fc2<mn)rows.push(`${t.name}: 1st period in ${fsList(t).map(keyName).join(' / ')} only ${fc2} days — wanted ${mn}`)}
  if(mx!==null&&f>mx)rows.push(`${t.name}: 1st period ${f} days — more than max ${mx}`);
  const mnw=num(t.minW);if(mnw){const c=S.units.filter(u=>A(u.a)?.tid===t.id).length;if(c<mnw)rows.push(`${t.name}: ${c} classes in the week — minimum ${mnw} (${mnw-c} short)`)}
  if(num(t.maxRow)!==null)S.units.forEach(u=>{const a=A(u.a);if(a&&a.tid===t.id&&runNow(o,t.id,u.d,u.p)>num(t.maxRow))rows.push(`${t.name}: more than ${t.maxRow} classes in a row on ${S.days[u.d].n}`)});
@@ -584,7 +589,7 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
  (onlyTid?[T(onlyTid)]:S.teachers).forEach(t=>{const mn=num(t.minF);if(!mn)return;
   for(let n=0;n<mn;n++){let done=false;
    const days=D.map((_,i)=>i).filter(d=>D[d].p>0).sort((x,y)=>(tDay[t.id+x]||0)-(tDay[t.id+y]||0)+Math.random()-.5);
-   for(let ui=0;ui<units.length&&!done;ui++){const a=units[ui];if(a.dbl||a.tid!==t.id||a.secs.length>1&&units.some(b=>b.tid===t.id&&b.secs.length===1))continue;
+   for(let ui=0;ui<units.length&&!done;ui++){const a=units[ui];if(a.dbl||a.tid!==t.id||(fsList(t).length?!fsList(t).includes(a.secs.join('+')):(a.secs.length>1&&units.some(b=>b.tid===t.id&&b.secs.length===1))))continue;
     for(const d of days){if(can(a,d,0)){const i=placed.length;put(i,a,d,0);fixed.add(i);units.splice(ui,1);done=true;break}}}
    if(!done)shortF[t.id]=(shortF[t.id]||0)+1}});
  // practicals: two periods one after another, placed first
@@ -834,6 +839,7 @@ if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];
 if(el.id==='vez'){view.ez=el.value;render();return}
 if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
 if(el.dataset.slast){S.secLast=S.secLast||{};const v=el.value===''?'':Math.max(1,+el.value||1);if(v==='')delete S.secLast[el.dataset.slast];else S.secLast[el.dataset.slast]=v;clearRoutine();save();render();return}
+if(el.dataset.fsec){const [id,k]=el.dataset.fsec.split('|');const t=T(id);const L=new Set(fsList(t));el.checked?L.add(k):L.delete(k);t.firstSecs=[...L];delete t.firstSec;if(L.size&&num(t.minF)===null)t.minF=S.days.filter((d,i)=>d.p&&!(t.off||[]).includes(i)).length;clearRoutine();save();render();return}
 if(el.dataset.cf){const t=T(el.dataset.id);t[el.dataset.cf]=el.value===''?'':Math.max(0,+el.value||0);clearRoutine();save();return}
 if(el.dataset.coff){const t=T(el.dataset.coff);const v=+el.value;t.off=el.checked?[...(t.off||[]),v]:(t.off||[]).filter(x=>x!==v);clearRoutine();save();return}
 if(el.id==='vbt'){view.bt=el.value;render();return}
