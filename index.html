@@ -69,6 +69,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 @media(max-width:700px){.tcards tr:first-child{display:none}.tcards,.tcards tbody{display:block}.tcards tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 10px;background:var(--pan)}
 .tcards td{border:0;padding:0;text-align:left!important}.tcards td::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut);margin-bottom:2px}
 .tcards td:first-child{grid-column:1/3}.tcards td:first-child input{min-width:0!important;width:100%;font-size:19px!important;min-height:50px}.tcards td input,.tcards td select{width:100%!important}}
+button:disabled{opacity:.35;cursor:default}
 .pg{break-after:page;margin-bottom:22px}
 .pg h3{margin:6px 0}
 @media print{header,nav,.np,#msg{display:none!important}main{padding:0;max-width:none}.grid td{height:40px;min-width:0}body{font-size:12px}}
@@ -101,8 +102,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
-const TGRP={groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TGRP={order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -118,13 +119,13 @@ ${S.days.map((d,i)=>`<tr><td>${esc(d.n)}</td><td class="n"><input type="number" 
 <div class="row" style="margin-top:10px"><input id="newsec" placeholder="e.g. X-B"><button id="addsec">Add section</button></div></div>`}
 
 /* ---------- TEACHERS ---------- */
-function vTeachers(){const load=loadMap();return `<h2>Teachers</h2><p class="hint">প্রতি টিচারের সপ্তাহে সর্বোচ্চ কটা ক্লাস (Max/week) আর দিনে সর্বোচ্চ কটা (Max/day) লিখুন। তালিকা আর সব PDF-এ ক্রম: HM → Permanent → Para → Contractual। প্রতিটা দলের ভেতরে ▲ ▼ দিয়ে সিনিয়রিটি অনুযায়ী সাজান।</p>
+function vTeachers(){const load=loadMap();return `<h2>Teachers</h2><p class="hint">প্রতি টিচারের সপ্তাহে সর্বোচ্চ কটা ক্লাস (Max/week) আর দিনে সর্বোচ্চ কটা (Max/day) লিখুন। তালিকা আর সব PDF-এ ক্রম: HM → Permanent → Para → Contractual। সিনিয়রিটি অনুযায়ী সাজাতে <b>2C. Teacher Order</b> পাতা।</p>
 <div class="scroll"><table class="tcards"><tr><th>Name</th><th>Short code</th><th>Type</th><th class="n">Max / week</th><th class="n">Max / day</th><th class="n">Given in subjects</th><th></th></tr>
 ${TS().map(t=>{const g=load[t.id]||0;return `<tr><td data-l="Name"><input data-tf="name" data-id="${t.id}" value="${esc(t.name)}" style="min-width:240px;font-size:17px"></td><td data-l="Short code"><input data-tf="code" data-id="${t.id}" value="${esc(t.code||'')}" style="width:80px"></td>
 <td data-l="Type"><select data-tf="type" data-id="${t.id}">${['HM','Permanent','Para','Contractual'].map(x=>`<option ${t.type===x?'selected':''}>${x}</option>`).join('')}</select></td>
 <td class="n" data-l="Max / week"><input type="number" min="0" data-tf="maxW" data-id="${t.id}" value="${t.maxW}" style="width:80px"></td>
 <td class="n" data-l="Max / day"><input type="number" min="1" data-tf="maxD" data-id="${t.id}" value="${t.maxD}" style="width:80px"></td>
-<td data-l="Given in subjects" class="n ${g>t.maxW||(num(t.minW)&&g<num(t.minW))?'bad':''}">${g}${g>t.maxW?' (over)':''}${num(t.minW)&&g<num(t.minW)?` (min ${num(t.minW)})`:''}</td><td data-l=""><button data-tup="${t.id}" title="Move up" style="padding:4px 10px">▲</button> <button data-tdn="${t.id}" title="Move down" style="padding:4px 10px">▼</button> <button class="dan" data-delt="${t.id}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="7">No teachers yet.</td></tr>'}
+<td data-l="Given in subjects" class="n ${g>t.maxW||(num(t.minW)&&g<num(t.minW))?'bad':''}">${g}${g>t.maxW?' (over)':''}${num(t.minW)&&g<num(t.minW)?` (min ${num(t.minW)})`:''}</td><td data-l=""><button class="dan" data-delt="${t.id}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="7">No teachers yet.</td></tr>'}
 </table></div><div class="card" style="margin-top:12px"><b>Add a new teacher</b><p class="hint">পুরো নাম লিখে Add চাপুন। বাকি ঘর উপরের তালিকায় পরে ভরবেন।</p><input id="newtname" placeholder="Full name, e.g. Amit Ghosh" style="width:100%;font-size:18px;min-height:52px;margin-bottom:8px"><button class="pri" id="addt" style="width:100%">+ Add teacher</button></div>
 <div class="card np"><b>Paste from Excel</b><p class="hint">Excel থেকে কপি করে এখানে পেস্ট করুন। কলাম: Name, Code, Type, MaxPerWeek, MaxPerDay</p>
 <textarea id="pt" placeholder="Pankaj Kumar Mondal	PKM	Permanent	30	6"></textarea><div class="row"><button id="pastet">Add these teachers</button><button id="tplt">Copy Excel header</button></div></div>`}
@@ -170,6 +171,17 @@ function vSubjList(){const L=subjList();return `<h2>Subject List</h2><p class="h
 <div class="scroll"><table><tr><th>Subject</th>${CLS.map(c=>`<th style="text-align:center">${c}</th>`).join('')}<th style="text-align:center">2 periods<br>together</th><th></th></tr>
 ${L.map((x,i)=>`<tr><td><input data-sln="${i}" value="${esc(x.n)}" style="min-width:140px"></td>${CLS.map(c=>`<td style="text-align:center"><input type="checkbox" data-slc="${i}|${c}" ${x.c.includes(c)?'checked':''} style="min-height:0;width:20px;height:20px"></td>`).join('')}<td style="text-align:center"><input type="checkbox" data-sldb="${i}" ${x.dbl?'checked':''} style="min-height:0;width:20px;height:20px"></td><td><button class="dan" data-sld="${i}" style="min-height:36px;padding:2px 8px">✕</button></td></tr>`).join('')}
 </table></div><div class="row" style="margin-top:10px"><input id="slnew" placeholder="New subject, e.g. Music"><button class="pri" id="sladd">Add subject</button></div>`}
+
+/* ---------- 2C. TEACHER ORDER (seniority) ---------- */
+function vOrder(){if(!S.teachers.length)return `<h2>Teacher Order</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
+ const groups=[['HM','Headmaster'],['Permanent','Permanent — সিনিয়র আগে'],['Para','Para teacher'],['Contractual','Contractual']];let n=0;
+ return `<h2>Teacher Order</h2><p class="hint">সব PDF আর তালিকায় টিচাররা এই ক্রমে আসবেন। ▲ ▼ চেপে উপরে-নিচে সরান। কারও দল (Type) ভুল থাকলে পাশের ঘর থেকে বদলে দিন।</p>
+${groups.map(([ty,lab])=>{const L=TS().filter(t=>(t.type||'Permanent')===ty);if(!L.length)return '';
+ return `<div class="card"><b style="font-size:17px">${esc(lab)}</b> <span class="hint">(${L.length})</span>
+${L.map((t,i)=>{n++;return `<div style="display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)">
+<b style="font-size:18px;color:var(--blue);text-align:center">${n}</b>
+<div><div style="font-size:17px;font-weight:600">${esc(t.name)}</div><select data-otype="${t.id}" style="min-height:32px;padding:2px 6px;font-size:14px;margin-top:4px">${['HM','Permanent','Para','Contractual'].map(x=>`<option ${t.type===x?'selected':''}>${x}</option>`).join('')}</select></div>
+<div class="row" style="gap:6px"><button data-tup="${t.id}" ${i?'':'disabled'} style="min-width:48px;font-size:18px">▲</button><button data-tdn="${t.id}" ${i<L.length-1?'':'disabled'} style="min-width:48px;font-size:18px">▼</button></div></div>`}).join('')}</div>`}).join('')}`}
 
 /* ---------- 2B. CHOICE GROUPS (Sanskrit / Arabic at the same time) ---------- */
 let gform=null;
@@ -693,12 +705,12 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const LOCKP=new Set(['order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
 const ALLOW=new Set(['vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
@@ -827,6 +839,7 @@ if(el.dataset.asec){const a=A(el.dataset.asec);a.secs=el.checked?[...a.secs,el.v
 if(el.id==='vsec'){view.sec=el.value;render();return}
 if(el.id==='sgimg'&&el.files[0]){loadSign(el.files[0]);return}
 if(['sgtitle','sgdate','sgwef'].includes(el.id)){S.sign=S.sign||{};S.sign[{sgtitle:'title',sgdate:'date',sgwef:'wef'}[el.id]]=el.value.trim();save();return}
+if(el.dataset.otype){T(el.dataset.otype).type=el.value;save();render();return}
 if(el.id==='gkey'){gform.key=el.value;gform.rows.forEach(r=>r.sub='');render();return}
 if(el.id==='gpw'){gform.pw=+el.value||1;return}
 if(el.dataset.gsub!==undefined){gform.rows[+el.dataset.gsub].sub=el.value;return}
