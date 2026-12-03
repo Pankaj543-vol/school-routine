@@ -102,8 +102,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
-const TGRP={csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['auto','2D. Auto Assign'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TGRP={auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -263,6 +263,42 @@ ${fixRes.list.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.lab)}</td><td class="n 
 </table></div>${fixRes.list.some(c=>c.un===0)?'':'<p class="hint">একটা বদলে সম্পূর্ণ হচ্ছে না। সবচেয়ে ভালোটা Apply করে আবার Find চাপুন — পরের বদল দেখাবে।</p>'}`:''}`}</div>`}
 function doApply(c){if(isLocked())return msg('🔒 আগে Unlock করুন');(Array.isArray(c)?c:[c]).forEach(x=>applyCh(S,x));fixRes=null;clearRoutine();save();msg('Applied — making routine…');setTimeout(()=>{generate();render();msg('Done: '+(S.unplaced.length?S.unplaced.length+' left out':'routine complete')+' (old one is in Saved Routines)')},30)}
 
+/* ---------- 2D. AUTO ASSIGN: class needs + who can teach -> app shares out ---------- */
+let autoProp=null;
+function autoNeedSec(){if(!S.secs.includes(view.an))view.an=S.secs[0];return view.an}
+function autoDemands(){const D=[];S.need=S.need||{};
+ S.secs.forEach(x=>{const nd=S.need[x]||{};Object.entries(nd).forEach(([sub,n])=>{n=+n||0;if(!n)return;
+  const have=S.assigns.filter(a=>!a.auto&&!a.grp&&a.secs.length===1&&a.secs[0]===x&&a.sub===sub).reduce((t,a)=>t+(+a.pw||0),0);
+  if(n-have>0)D.push({sec:x,sub,n:n-have})})});return D}
+const canT=(t,sub,sec)=>((t.can||{})[sub]||[]).includes(sec.split('-')[0]);
+function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(a=>{if(!a.auto)load[a.tid]=(load[a.tid]||0)+pwP(a)});
+ D.forEach(d=>d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id));
+ D.sort((a,b)=>a.opts.length-b.opts.length||b.n-a.n);
+ D.forEach(d=>{let best=null,bv=1e9;d.opts.forEach(id=>{const t=T(id),l=load[id]||0;if(l+d.n>(+t.maxW||0))return;
+   const mw=num(t.minW)||0;let v=l/(+t.maxW||1)*100;if(l<mw)v-=50;if(S.assigns.some(a=>a.tid===id&&a.secs.includes(d.sec))||D.some(e=>e!==d&&e.tid===id&&e.sec===d.sec))v-=8;if(v<bv){bv=v;best=id}});
+  d.tid=best;if(best)load[best]=(load[best]||0)+d.n});
+ D.sort((a,b)=>S.secs.indexOf(a.sec)-S.secs.indexOf(b.sec)||a.sub.localeCompare(b.sub));autoProp=D}
+function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{};const nd=S.need[sec]||{};const subs=subjFor(sec);
+ const tot=Object.values(nd).reduce((t,v)=>t+(+v||0),0),slots=secSlots(sec);
+ if(!T(view.at))view.at=TS()[0]?.id;const t=T(view.at);
+ const loadNow={};if(autoProp){S.assigns.forEach(a=>{if(!a.auto)loadNow[a.tid]=(loadNow[a.tid]||0)+pwP(a)});autoProp.forEach(d=>{if(d.tid)loadNow[d.tid]=(loadNow[d.tid]||0)+d.n})}
+ return `<h2>Auto Assign</h2><p class="hint">১) প্রতিটা ক্লাসে কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) কোন টিচার কোন বিষয় কোন ক্লাসে পড়াতে পারেন টিক দিন। ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
+<div class="card"><b style="font-size:17px">1. Class needs</b>
+<div class="row" style="margin-top:8px"><select id="ansec">${S.secs.map(x=>`<option ${x===sec?'selected':''}>${esc(x)}</option>`).join('')}</select><span class="${tot>slots?'bad':tot===slots?'good':''}">Total <b>${tot}</b> of ${slots} periods</span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin-top:8px">${subs.map(n=>`<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:3px 0"><span>${esc(n)}</span><input type="number" min="0" data-need="${esc(n)}" value="${nd[n]||''}" placeholder="—" style="width:62px;min-height:36px"></label>`).join('')}</div>
+<div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div></div>
+<div class="card"><b style="font-size:17px">2. Who can teach what</b>
+${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+${Object.keys(t.can||{}).map(sb=>{const allowed=(subjList().find(x=>x.n===sb)||{c:CLS}).c;return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><b>${esc(sb)}</b><button class="dan" data-cdel="${esc(sb)}" style="min-height:32px;padding:2px 8px">✕</button></div>
+<div class="secs">${CLS.filter(c=>allowed.includes(c)).map(c=>`<label><input type="checkbox" data-ccls="${esc(sb)}|${c}" ${t.can[sb].includes(c)?'checked':''}> ${c}</label>`).join('')}</div></div>`}).join('')||'<p class="hint">এখনও কিছু নেই — নিচে বিষয় যোগ করুন।</p>'}
+<div class="row" style="margin-top:8px"><select id="cnew"><option value="">+ add a subject</option>${subjList().filter(x=>!(t.can||{})[x.n]).map(x=>`<option>${esc(x.n)}</option>`).join('')}</select></div>`:'<p class="hint">আগে Teachers পাতায় টিচার যোগ করুন।</p>'}</div>
+<div class="card"><b style="font-size:17px">3. Share out</b><div class="row" style="margin-top:8px"><button class="pri" id="adist">Distribute</button>${autoProp?`<button id="ause" class="pri" style="background:var(--g2)!important">Use this</button>`:''}</div>
+${autoProp?(autoProp.length?`<div class="scroll"><table style="margin-top:8px"><tr><th>Class</th><th>Subject</th><th class="n">Per week</th><th>Teacher</th></tr>
+${autoProp.map((d,i)=>`<tr><td><b>${esc(d.sec)}</b></td><td>${esc(d.sub)}</td><td class="n">${d.n}</td><td>${d.opts.length?`<select data-ap="${i}" style="${d.tid?'':'border-color:var(--red);color:var(--red)'}"><option value="">— nobody —</option>${d.opts.map(id=>`<option value="${id}" ${id===d.tid?'selected':''}>${esc(T(id).name)} (${loadNow[id]||0}/${T(id).maxW})</option>`).join('')}</select>`:'<span class="bad">কেউ এই বিষয় এই ক্লাসে পড়াতে পারেন না — ভাগ ২-এ টিক দিন</span>'}</td></tr>`).join('')}</table></div>
+<p class="hint">${autoProp.filter(d=>!d.tid).length?`<span class="bad">${autoProp.filter(d=>!d.tid).length}টা কাউকে দেওয়া যায়নি</span> — লাল ঘরগুলো দেখুন।`:'<span class="good">সব চাহিদা ভাগ হয়েছে।</span>'} টিচারের পাশে (এখন/সর্বোচ্চ)।</p>`:'<p class="good">ভাগ করার মতো কিছু বাকি নেই — সব চাহিদা Easy Entry-তে আগেই দেওয়া আছে।</p>'):''}</div>`}
+function autoUse(){S.assigns=S.assigns.filter(a=>!a.auto);let n=0;autoProp.forEach(d=>{if(!d.tid)return;S.assigns.push({id:uid(),tid:d.tid,secs:[d.sec],sub:d.sub,pw:d.n,md:1,auto:true});n++});
+ autoProp=null;clearRoutine();save();render();msg(n+' class lines added to Easy Entry — now Make Routine')}
+
 /* ---------- 2C. TEACHER ORDER (seniority) ---------- */
 function vOrder(){if(!S.teachers.length)return `<h2>Teacher Order</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
  const groups=[['HM','Headmaster'],['Permanent','Permanent — সিনিয়র আগে'],['Para','Para teacher'],['Contractual','Contractual']];let n=0;
@@ -319,7 +355,7 @@ function secRoom(secs,skipId,skipGrp){return Math.min(...secs.map(x=>secSlots(x)
 function ezSave(row){const sec=row.dataset.sec,aid=row.dataset.aid,sub=row.querySelector('[data-ezs]').value.trim(),pw=Math.round(+row.querySelector('[data-ezp]').value),md=Math.max(1,Math.round(+row.querySelector('[data-ezm]').value)||1);
  {const secsX=sec.split('+'),mult=(aid?isDbl(A(aid)):!!(subjList().find(x=>x.n===sub)||{}).dbl)?2:1,room=secRoom(secsX,aid||null);
   if(sub&&pw>0&&pw*mult>room){const can=Math.floor(Math.max(0,room)/mult);msg(can>0?`${keyName(sec)}: সপ্তাহে আর মাত্র ${room}টা পিরিয়ড ফাঁকা — ${pw} দেওয়া যাবে না, ${can} পর্যন্ত দিন`:`${keyName(sec)}: সব পিরিয়ড ভরে গেছে — আর ক্লাস দেওয়া যাবে না`);if(aid)render();else{const pi=row.querySelector('[data-ezp]');pi.value='';pi.style.outline='3px solid var(--red)';pi.focus()}return}}
- if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw;a.md=md}}
+ if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw;a.md=md;delete a.auto}}
  else{if(sub&&!subjList().some(x=>x.n.toLowerCase()===sub.toLowerCase()))subjList().push({n:sub,c:[sec.split('-')[0]]});if(!sub||!(pw>0)){save();return}const k=view.ez+'|'+sec;if(ezExtra[k])ezExtra[k]--;S.assigns.push({id:uid(),tid:view.ez,secs:sec.split('+'),sub,pw,md})}
  clearRoutine();save();render()}
 
@@ -801,12 +837,12 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const LOCKP=new Set(['auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
 const ALLOW=new Set(['vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
@@ -848,6 +884,10 @@ const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
 if(id==='fixgo'){runFix();return}
+if(id==='adist'){autoDistribute();render();return}
+if(id==='ause'&&autoProp){autoUse();return}
+if(id==='ancopybtn'){const to=document.getElementById('ancopy').value,src=S.need[autoNeedSec()]||{};const tg=to==='__cls'?S.secs.filter(x=>x.split('-')[0]===autoNeedSec().split('-')[0]&&x!==autoNeedSec()):[to];tg.forEach(x=>S.need[x]={...src});autoProp=null;save();render();msg('Copied to '+tg.join(', '));return}
+if(b.dataset.cdel){const t=T(view.at);delete t.can[b.dataset.cdel];autoProp=null;save();render();return}
 if(id==='tclpdf'){msg('Making PDF…');makeTclPdf();return}
 if(id==='fixcall'){doApply(fixCount().filter(x=>x.ch).map(x=>x.ch));return}
 if(id==='fixall'&&fixRes&&fixRes.plan){doApply(fixRes.plan.map(c=>c.ch));return}
@@ -957,6 +997,12 @@ if(el.dataset.sldb!==undefined){subjList()[+el.dataset.sldb].dbl=el.checked;clea
 if(el.dataset.sln!==undefined){const v=el.value.trim();if(v)subjList()[+el.dataset.sln].n=v;save();return}
 if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];x.c=el.checked?[...new Set([...x.c,c])]:x.c.filter(y=>y!==c);save();return}
 if(false){}
+if(el.id==='ansec'){view.an=el.value;render();return}
+if(el.id==='atsel'){view.at=el.value;render();return}
+if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
+if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
+if(el.dataset.ccls){const [sb,c]=el.dataset.ccls.split('|');const t=T(view.at);const L=new Set(t.can[sb]||[]);el.checked?L.add(c):L.delete(c);t.can[sb]=[...L];autoProp=null;save();return}
+if(el.dataset.ap!==undefined){autoProp[+el.dataset.ap].tid=el.value||null;render();return}
 if(el.id==='vcs'){view.cs=el.value;render();return}
 if(el.id==='vez'){view.ez=el.value;render();return}
 if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
