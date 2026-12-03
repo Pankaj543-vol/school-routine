@@ -270,6 +270,7 @@ function autoDemands(){const D=[];S.need=S.need||{};
  S.secs.forEach(x=>{const nd=S.need[x]||{};Object.entries(nd).forEach(([sub,n])=>{n=+n||0;if(!n)return;
   const have=S.assigns.filter(a=>!a.auto&&!a.grp&&a.secs.length===1&&a.secs[0]===x&&a.sub===sub).reduce((t,a)=>t+(+a.pw||0),0);
   if(n-have>0)D.push({sec:x,sub,n:n-have})})});return D}
+const BANDS=[['V–VIII',['V','VI','VII','VIII']],['IX–X',['IX','X']],['XI–XII',['XI','XII']]];
 const canT=(t,sub,sec)=>((t.can||{})[sub]||[]).includes(sec.split('-')[0]);
 function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(a=>{if(!a.auto)load[a.tid]=(load[a.tid]||0)+pwP(a)});
  D.forEach(d=>d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id));
@@ -282,7 +283,7 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
  const tot=Object.values(nd).reduce((t,v)=>t+(+v||0),0),slots=secSlots(sec);
  if(!T(view.at))view.at=TS()[0]?.id;const t=T(view.at);
  const loadNow={};if(autoProp){S.assigns.forEach(a=>{if(!a.auto)loadNow[a.tid]=(loadNow[a.tid]||0)+pwP(a)});autoProp.forEach(d=>{if(d.tid)loadNow[d.tid]=(loadNow[d.tid]||0)+d.n})}
- return `<h2>Auto Assign</h2><p class="hint">১) প্রতিটা ক্লাসে কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) কোন টিচার কোন বিষয় কোন ক্লাসে পড়াতে পারেন টিক দিন। ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
+ return `<h2>Auto Assign</h2><p class="hint">১) প্রতিটা ক্লাসে কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) কোন টিচার কোন বিষয় পড়াতে পারেন, আর কোন স্তরে (V–VIII, IX–X, XI–XII) টিক দিন। ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
 <div class="card"><b style="font-size:17px">1. Class needs</b>
 <div class="row" style="margin-top:8px"><select id="ansec">${S.secs.map(x=>`<option ${x===sec?'selected':''}>${esc(x)}</option>`).join('')}</select><span class="${tot>slots?'bad':tot===slots?'good':''}">Total <b>${tot}</b> of ${slots} periods</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin-top:8px">${subs.map(n=>`<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:3px 0"><span>${esc(n)}</span><input type="number" min="0" data-need="${esc(n)}" value="${nd[n]||''}" placeholder="—" style="width:62px;min-height:36px"></label>`).join('')}</div>
@@ -290,7 +291,7 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
 <div class="card"><b style="font-size:17px">2. Who can teach what</b>
 ${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
 ${Object.keys(t.can||{}).map(sb=>{const allowed=(subjList().find(x=>x.n===sb)||{c:CLS}).c;return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><b>${esc(sb)}</b><button class="dan" data-cdel="${esc(sb)}" style="min-height:32px;padding:2px 8px">✕</button></div>
-<div class="secs">${CLS.filter(c=>allowed.includes(c)).map(c=>`<label><input type="checkbox" data-ccls="${esc(sb)}|${c}" ${t.can[sb].includes(c)?'checked':''}> ${c}</label>`).join('')}</div></div>`}).join('')||'<p class="hint">এখনও কিছু নেই — নিচে বিষয় যোগ করুন।</p>'}
+<div class="secs">${BANDS.map(([lab,cs])=>{const ok=cs.filter(c=>allowed.includes(c));if(!ok.length)return '';return `<label style="font-size:15px;padding:6px 10px"><input type="checkbox" data-cband="${esc(sb)}|${lab}" ${ok.every(c=>t.can[sb].includes(c))?'checked':''}> ${lab}</label>`}).join('')}</div></div>`}).join('')||'<p class="hint">এখনও কিছু নেই — নিচে বিষয় যোগ করুন।</p>'}
 <div class="row" style="margin-top:8px"><select id="cnew"><option value="">+ add a subject</option>${subjList().filter(x=>!(t.can||{})[x.n]).map(x=>`<option>${esc(x.n)}</option>`).join('')}</select></div>`:'<p class="hint">আগে Teachers পাতায় টিচার যোগ করুন।</p>'}</div>
 <div class="card"><b style="font-size:17px">3. Share out</b><div class="row" style="margin-top:8px"><button class="pri" id="adist">Distribute</button>${autoProp?`<button id="ause" class="pri" style="background:var(--g2)!important">Use this</button>`:''}</div>
 ${autoProp?(autoProp.length?`<div class="scroll"><table style="margin-top:8px"><tr><th>Class</th><th>Subject</th><th class="n">Per week</th><th>Teacher</th></tr>
@@ -1001,6 +1002,7 @@ if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
 if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
 if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
+if(el.dataset.cband){const [sb,lab]=el.dataset.cband.split('|');const t=T(view.at);const cs=(BANDS.find(b=>b[0]===lab)||[0,[]])[1];const L=new Set(t.can[sb]||[]);cs.forEach(c=>el.checked?L.add(c):L.delete(c));t.can[sb]=[...L];autoProp=null;save();return}
 if(el.dataset.ccls){const [sb,c]=el.dataset.ccls.split('|');const t=T(view.at);const L=new Set(t.can[sb]||[]);el.checked?L.add(c):L.delete(c);t.can[sb]=[...L];autoProp=null;save();return}
 if(el.dataset.ap!==undefined){autoProp[+el.dataset.ap].tid=el.value||null;render();return}
 if(el.id==='vcs'){view.cs=el.value;render();return}
