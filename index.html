@@ -92,6 +92,8 @@ function load(){try{return JSON.parse(localStorage.getItem('routineApp'))}catch(
 function save(){try{localStorage.setItem('routineApp',JSON.stringify(S))}catch(e){}}
 function msg(t){const m=document.getElementById('msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',3500)}
 const T=id=>S.teachers.find(t=>t.id===id);
+const TRANK={HM:0,Permanent:1,Para:2,Contractual:3};const tRank=t=>TRANK[t.type]??1;
+const TS=()=>[...S.teachers].sort((a,b)=>tRank(a)-tRank(b)||S.teachers.indexOf(a)-S.teachers.indexOf(b));
 const A=id=>S.assigns.find(a=>a.id===id);
 const code=t=>t?(t.code||t.name.split(/\s+/).map(w=>w[0]).join('').toUpperCase()):'?';
 const maxP=()=>Math.max(...S.days.map(d=>d.p));
@@ -116,13 +118,13 @@ ${S.days.map((d,i)=>`<tr><td>${esc(d.n)}</td><td class="n"><input type="number" 
 <div class="row" style="margin-top:10px"><input id="newsec" placeholder="e.g. X-B"><button id="addsec">Add section</button></div></div>`}
 
 /* ---------- TEACHERS ---------- */
-function vTeachers(){const load=loadMap();return `<h2>Teachers</h2><p class="hint">প্রতি টিচারের সপ্তাহে সর্বোচ্চ কটা ক্লাস (Max/week) আর দিনে সর্বোচ্চ কটা (Max/day) লিখুন।</p>
+function vTeachers(){const load=loadMap();return `<h2>Teachers</h2><p class="hint">প্রতি টিচারের সপ্তাহে সর্বোচ্চ কটা ক্লাস (Max/week) আর দিনে সর্বোচ্চ কটা (Max/day) লিখুন। তালিকা আর সব PDF-এ ক্রম: HM → Permanent → Para → Contractual। প্রতিটা দলের ভেতরে ▲ ▼ দিয়ে সিনিয়রিটি অনুযায়ী সাজান।</p>
 <div class="scroll"><table class="tcards"><tr><th>Name</th><th>Short code</th><th>Type</th><th class="n">Max / week</th><th class="n">Max / day</th><th class="n">Given in subjects</th><th></th></tr>
-${S.teachers.map(t=>{const g=load[t.id]||0;return `<tr><td data-l="Name"><input data-tf="name" data-id="${t.id}" value="${esc(t.name)}" style="min-width:240px;font-size:17px"></td><td data-l="Short code"><input data-tf="code" data-id="${t.id}" value="${esc(t.code||'')}" style="width:80px"></td>
-<td data-l="Type"><select data-tf="type" data-id="${t.id}">${['Permanent','Para','Contractual'].map(x=>`<option ${t.type===x?'selected':''}>${x}</option>`).join('')}</select></td>
+${TS().map(t=>{const g=load[t.id]||0;return `<tr><td data-l="Name"><input data-tf="name" data-id="${t.id}" value="${esc(t.name)}" style="min-width:240px;font-size:17px"></td><td data-l="Short code"><input data-tf="code" data-id="${t.id}" value="${esc(t.code||'')}" style="width:80px"></td>
+<td data-l="Type"><select data-tf="type" data-id="${t.id}">${['HM','Permanent','Para','Contractual'].map(x=>`<option ${t.type===x?'selected':''}>${x}</option>`).join('')}</select></td>
 <td class="n" data-l="Max / week"><input type="number" min="0" data-tf="maxW" data-id="${t.id}" value="${t.maxW}" style="width:80px"></td>
 <td class="n" data-l="Max / day"><input type="number" min="1" data-tf="maxD" data-id="${t.id}" value="${t.maxD}" style="width:80px"></td>
-<td data-l="Given in subjects" class="n ${g>t.maxW||(num(t.minW)&&g<num(t.minW))?'bad':''}">${g}${g>t.maxW?' (over)':''}${num(t.minW)&&g<num(t.minW)?` (min ${num(t.minW)})`:''}</td><td data-l=""><button class="dan" data-delt="${t.id}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="7">No teachers yet.</td></tr>'}
+<td data-l="Given in subjects" class="n ${g>t.maxW||(num(t.minW)&&g<num(t.minW))?'bad':''}">${g}${g>t.maxW?' (over)':''}${num(t.minW)&&g<num(t.minW)?` (min ${num(t.minW)})`:''}</td><td data-l=""><button data-tup="${t.id}" title="Move up" style="padding:4px 10px">▲</button> <button data-tdn="${t.id}" title="Move down" style="padding:4px 10px">▼</button> <button class="dan" data-delt="${t.id}">Delete</button></td></tr>`}).join('')||'<tr><td colspan="7">No teachers yet.</td></tr>'}
 </table></div><div class="card" style="margin-top:12px"><b>Add a new teacher</b><p class="hint">পুরো নাম লিখে Add চাপুন। বাকি ঘর উপরের তালিকায় পরে ভরবেন।</p><input id="newtname" placeholder="Full name, e.g. Amit Ghosh" style="width:100%;font-size:18px;min-height:52px;margin-bottom:8px"><button class="pri" id="addt" style="width:100%">+ Add teacher</button></div>
 <div class="card np"><b>Paste from Excel</b><p class="hint">Excel থেকে কপি করে এখানে পেস্ট করুন। কলাম: Name, Code, Type, MaxPerWeek, MaxPerDay</p>
 <textarea id="pt" placeholder="Pankaj Kumar Mondal	PKM	Permanent	30	6"></textarea><div class="row"><button id="pastet">Add these teachers</button><button id="tplt">Copy Excel header</button></div></div>`}
@@ -173,7 +175,7 @@ ${L.map((x,i)=>`<tr><td><input data-sln="${i}" value="${esc(x.n)}" style="min-wi
 let gform=null;
 function vGroups(){const gids=[...new Set(S.assigns.filter(a=>a.grp).map(a=>a.grp))];const keys=secKeys();
  if(!gform)gform={key:keys[0],pw:4,rows:[{sub:'',tid:''},{sub:'',tid:''}]};
- const subs=subjFor(gform.key.split('+')[0]);const tops=t=>`<option value="">— teacher —</option>${S.teachers.map(x=>`<option value="${x.id}" ${x.id===t?'selected':''}>${esc(x.name)}</option>`).join('')}`;
+ const subs=subjFor(gform.key.split('+')[0]);const tops=t=>`<option value="">— teacher —</option>${TS().map(x=>`<option value="${x.id}" ${x.id===t?'selected':''}>${esc(x.name)}</option>`).join('')}`;
  return `<h2>Choice Groups</h2><p class="hint">যে বিষয়গুলোর মধ্যে ছাত্ররা একটা নেয় (যেমন Sanskrit আর Arabic), সেগুলো একই পিরিয়ডে একসঙ্গে হবে — প্রতিটা আলাদা টিচারের কাছে। রুটিনে ঘরে লেখা থাকবে “Sanskrit / Arabic”।</p>
 ${gids.map(g=>{const ms=grpM(g);const m0=ms[0];return `<div class="er"><div class="row" style="justify-content:space-between"><div><b>${esc(keyName(m0.secs.join('+')))}</b> — <b>${esc(grpLabel(g))}</b><br><span class="hint" style="margin:0">${ms.map(m=>esc(m.sub)+': '+esc(T(m.tid)?.name||'?')).join(' · ')}</span></div>
 <div class="row"><label>Per week <input type="number" min="1" data-gpw="${esc(g)}" value="${m0.pw}" style="width:70px"></label><button class="dan" data-gdel="${esc(g)}">Delete</button></div></div></div>`}).join('')||'<p class="hint">এখনও কোনো দল নেই।</p>'}
@@ -190,7 +192,7 @@ function createGroup(){const rows=gform.rows.filter(r=>r.sub&&r.tid);if(rows.len
 /* ---------- 2A. EASY ENTRY: one teacher, every class on its own line ---------- */
 let ezExtra={},ezOther={};
 function vEasy(){if(!S.teachers.length)return `<h2>Easy Entry</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
- if(!T(view.ez))view.ez=S.teachers[0].id;const t=T(view.ez),ti=S.teachers.indexOf(t);
+ if(!T(view.ez))view.ez=S.teachers[0].id;const t=T(view.ez),ti=TS().indexOf(t);
  const mine=S.assigns.filter(a=>a.tid===t.id&&!a.grp),keys=[];S.secs.forEach((x,i)=>{keys.push(x);const c=x.split('-')[0],nx=S.secs[i+1];if(!nx||nx.split('-')[0]!==c){const g=S.secs.filter(y=>y.split('-')[0]===c);if(g.length>1)keys.push(g.join('+'))}});
  const merged=mine.filter(a=>!keys.includes(a.secs.join('+')));
  const tot=mine.reduce((n,a)=>n+pwP(a),0);const subs=[...new Set(S.assigns.map(a=>a.sub).filter(Boolean))].sort();
@@ -203,12 +205,12 @@ function vEasy(){if(!S.teachers.length)return `<h2>Easy Entry</h2><p class="card
 <span style="display:flex;flex-direction:column;align-items:flex-start"><input data-ezp type="number" min="1" value="${a?a.pw:''}" placeholder="—" style="min-height:38px;width:70px;${a?'background:var(--pan)':''}">${a&&(isDbl(a)||a.dbl===false)?`<button data-ezdbl="${a.id}" style="min-height:26px;padding:1px 6px;font-size:11px;margin-top:2px;color:var(--blue);border-color:var(--blue)">${isDbl(a)?'×2 periods ⇄':'1 period ⇄'}</button>`:''}</span><input data-ezm type="number" min="1" max="4" value="${a?(+a.md||1):1}" title="Most times in one day" style="min-height:38px;width:52px;${a?'background:var(--pan)':''}">
 ${k===items.length-1&&a?`<button data-ezplus="${esc(sec)}" title="another subject in ${esc(sec)}" style="min-height:38px;padding:2px">+</button>`:'<span></span>'}</div>`})});
  return `<h2>Easy Entry</h2><p class="hint">টিচার বেছে নিন। যে ক্লাসে পড়ান, শুধু সেই লাইনে বিষয় আর সপ্তাহে কটা লিখুন। বাকি ফাঁকা থাকবে। একই ক্লাসে দুটো বিষয় হলে পাশের + চাপুন। Practical (যেমন Physics Practical) বাছলে সংখ্যাটা হলো সপ্তাহে কটা practical — প্রতিটা নিজে থেকে পরপর ২ পিরিয়ড নেবে। দুটো সেকশন একসঙ্গে বসলে (যেমন XI Sci আর Arts-এর Bengali) নীল <b>“together”</b> লাইনে লিখুন। কোনো লাইন মুছতে হলে বিষয়ের ঘরটা খালি করে দিন। <b>Per day</b> = একদিনে সর্বোচ্চ কতবার (সাধারণত 1; Math দিনে ২টে হলে 2)।</p>
-<div class="row"><select id="vez" style="flex:1;min-width:200px">${S.teachers.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+<div class="row"><select id="vez" style="flex:1;min-width:200px">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
 <datalist id="ezsubs">${subs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
 <div class="card" style="padding:8px 12px"><div style="display:grid;grid-template-columns:70px minmax(0,1fr) 62px 52px 34px;gap:6px;font-size:13px;color:var(--mut)"><span>Class</span><span>Subject</span><span>Per week</span><span>Per day</span><span></span></div>${rows}</div>
 ${merged.length?`<div class="card"><b>Together classes</b> <span class="hint">(Excel থেকে আসা অন্য রকম একসঙ্গে বসা ক্লাস)</span><ul style="margin:6px 0">${merged.map(a=>`<li>${esc(a.secs.join(' + '))} — ${esc(a.sub)}: ${a.pw} <button class="dan" data-ezdelm="${a.id}" style="min-height:30px;padding:2px 8px">Delete</button></li>`).join('')}</ul></div>`:''}
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span>Total this week</span><b class="${tot>t.maxW?'bad':'good'}" style="font-size:20px">${tot} / ${t.maxW}</b></div>
-<div class="row"><button id="ezprev" ${ti>0?'':'disabled'}>← Previous teacher</button><button class="pri" id="eznext" ${ti<S.teachers.length-1?'':'disabled'}>Next teacher →</button></div>`}
+<div class="row"><button id="ezprev" ${ti>0?'':'disabled'}>← Previous teacher</button><button class="pri" id="eznext" ${ti<TS().length-1?'':'disabled'}>Next teacher →</button></div>`}
 function ezSave(row){const sec=row.dataset.sec,aid=row.dataset.aid,sub=row.querySelector('[data-ezs]').value.trim(),pw=Math.round(+row.querySelector('[data-ezp]').value),md=Math.max(1,Math.round(+row.querySelector('[data-ezm]').value)||1);
  if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw;a.md=md}}
  else{if(sub&&!subjList().some(x=>x.n.toLowerCase()===sub.toLowerCase()))subjList().push({n:sub,c:[sec.split('-')[0]]});if(!sub||!(pw>0)){save();return}const k=view.ez+'|'+sec;if(ezExtra[k])ezExtra[k]--;S.assigns.push({id:uid(),tid:view.ez,secs:sec.split('+'),sub,pw,md})}
@@ -253,12 +255,12 @@ ${p.errs.length?`<p class="bad">${p.errs.length} problem(s) — these rows will 
 <p class="hint">"Use this file" চাপলে অ্যাপের টিচার আর ক্লাসের তালিকা এই ফাইল দিয়ে বদলে যাবে (রুটিন নতুন করে বানাতে হবে)। Setup-এর দিন-পিরিয়ড-সেকশন যেমন আছে থাকবে।</p>
 <div class="row"><button class="pri" id="xuse" ${p.teachers.length?'':'disabled'}>Use this file</button><button id="xcancel">Cancel</button></div></div>`}
 async function xlDownload(){let X;try{X=await loadXL()}catch(e){return msg(e.message)}
- const tRows=[TH,...S.teachers.map(t=>[t.name,t.code||'',t.type,+t.maxW,+t.maxD,t.minF??'',t.maxF??'',t.maxRow??'',(t.off||[]).map(i=>S.days[i]?.n).filter(Boolean).join(','),t.minW??'',Object.entries(t.dayPref||{}).map(([d,r])=>S.days[d]?S.days[d].n+':'+r[0]+'-'+r[1]:'').filter(Boolean).join(', '),Object.entries(t.block||{}).map(([d,ps])=>S.days[d]?S.days[d].n+':'+ps.slice().sort((a,b)=>a-b).map(p=>p+1).join(','):'').filter(Boolean).join('; '),fsList(t).join(', ')])];
+ const tRows=[TH,...TS().map(t=>[t.name,t.code||'',t.type,+t.maxW,+t.maxD,t.minF??'',t.maxF??'',t.maxRow??'',(t.off||[]).map(i=>S.days[i]?.n).filter(Boolean).join(','),t.minW??'',Object.entries(t.dayPref||{}).map(([d,r])=>S.days[d]?S.days[d].n+':'+r[0]+'-'+r[1]:'').filter(Boolean).join(', '),Object.entries(t.block||{}).map(([d,ps])=>S.days[d]?S.days[d].n+':'+ps.slice().sort((a,b)=>a-b).map(p=>p+1).join(','):'').filter(Boolean).join('; '),fsList(t).join(', ')])];
  const gnum={};let gn=0;const cRows=[CH,...S.assigns.map(a=>[T(a.tid)?.name||'',a.secs.join('+'),a.sub,+a.pw,+a.md,a.grp?'G'+(gnum[a.grp]=gnum[a.grp]||++gn):''])];
  const sRows=[['Section names (copy exactly)'],...S.secs.map(x=>[x]),[],['Day names for OffDays'],...S.days.map(d=>[d.n])];
  const help=[['How to fill this file'],[],
  ['Sheet "Teachers" — one row per teacher'],['Name','Full name. Must be the same in the Classes sheet.'],['Code','Short name shown in the routine, e.g. PKM (optional)'],
- ['Type','Permanent, Para or Contractual'],['MaxPerWeek','Most classes this teacher can take in a week, e.g. 30'],['MaxPerDay','Most classes in one day, e.g. 6'],
+ ['Type','HM, Permanent, Para or Contractual (list order: HM, then Permanent by seniority, then Para, then Contractual)'],['MaxPerWeek','Most classes this teacher can take in a week, e.g. 30'],['MaxPerDay','Most classes in one day, e.g. 6'],
  ['Min1stPeriod','At least this many days with 1st period (blank = no rule)'],['Max1stPeriod','At most this many days with 1st period (0 = never, blank = no rule)'],
  ['MaxInARow','Most classes one after another without a break (blank = no rule)'],['OffDays','Days with no class, e.g. Sat or Mon,Sat (blank = none)'],['FirstPeriodClass','Classes where the 1st period goes, e.g. VII-A, VIII-A (blank = any)'],['NotAvailable','Periods the teacher cannot take, e.g. Mon:1,2; Thu:7 (blank = none)'],['DayTimes','Preferred periods per day, e.g. Mon:1-4, Wed:5-7 (blank = any time)'],['MinPerWeek','At least this many classes in the week, e.g. 28 (blank = no rule)'],[],
  ['Sheet "Classes" — one row for each class + subject a teacher takes'],['TeacherName','Same name as in Teachers sheet'],
@@ -280,7 +282,7 @@ async function xlUpload(file){let X;try{X=await loadXL()}catch(e){return msg(e.m
   const ty=String(r[2]).trim().toLowerCase();const old=S.teachers.find(t=>t.name.toLowerCase()===name.toLowerCase());
   const off=[];String(r[8]).split(/[,\s]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const di=S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===x.toLowerCase().slice(0,3));if(di<0)errs.push(`Teachers row ${row}: off day "${x}" not known`);else if(!off.includes(di))off.push(di)});
   const mw=nn(r[3],row,'MaxPerWeek',0),md=nn(r[4],row,'MaxPerDay',1);
-  teachers.push({id:old?old.id:uid(),name,code:String(r[1]).trim(),type:ty.startsWith('para')?'Para':ty.startsWith('con')?'Contractual':'Permanent',
+  teachers.push({id:old?old.id:uid(),name,code:String(r[1]).trim(),type:ty.startsWith('para')?'Para':ty.startsWith('con')?'Contractual':(ty==='hm'||ty.startsWith('head')||ty.startsWith('h.m'))?'HM':'Permanent',
    maxW:mw===''?30:mw,maxD:md===''?6:md,minF:nn(r[5],row,'Min1stPeriod',0),maxF:nn(r[6],row,'Max1stPeriod',0),maxRow:nn(r[7],row,'MaxInARow',1),off,minW:nn(r[9],row,'MinPerWeek',0),dayPref:(()=>{const dp={};String(r[10]||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:?\s*P?(\d+)\s*-\s*P?(\d+)$/);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: DayTimes "${x}" not understood — write like Mon:1-4`);return}let a=+m[2],b=+m[3];if(a>b)[a,b]=[b,a];dp[di]=[a,b]});return dp})(),block:(()=>{const bk={};String(r[11]||'').split(';').map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=x.match(/^([A-Za-z]+)\s*:\s*([\d,\sP]+)$/i);const di=m?S.days.findIndex(d=>d.n.toLowerCase().slice(0,3)===m[1].toLowerCase().slice(0,3)):-1;if(!m||di<0){errs.push(`Teachers row ${row}: NotAvailable "${x}" not understood — write like Mon:1,2; Thu:7`);return}bk[di]=[...new Set(m[2].split(/[,\s]+/).map(v=>parseInt(v.replace(/p/i,''))-1).filter(v=>v>=0))]});return bk})(),firstSecs:(()=>{const v=String(r[12]||'').trim();if(!v)return [];const ks=secKeys();const out=[];v.split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const m=ks.find(k=>k.toLowerCase()===x.toLowerCase());if(!m)errs.push(`Teachers row ${row}: FirstPeriodClass "${x}" not found`);else out.push(m)});return out})()})});
  cr.slice(1).forEach((r,i)=>{const row=i+2;const tn=String(r[0]).trim();if(!tn&&blank(r[1])&&blank(r[2]))return;
   const t=teachers.find(x=>x.name.toLowerCase()===tn.toLowerCase());if(!t){errs.push(`Classes row ${row}: teacher "${tn}" is not in Teachers sheet`);return}
@@ -318,11 +320,11 @@ const n=S.teachers.filter(t=>tpSel.has(t.id)).length;
 return `<h2>Teacher PDF</h2><p class="hint">প্রতিটা A4 পাতায় ৩ জন টিচারের এক সপ্তাহের রুটিন। মাঝে কাটার দাগ থাকবে, কেটে প্রত্যেককে তাঁর অংশ দিতে পারবেন।</p>
 ${noRoutine()}
 <div class="card"><div class="row"><button id="tpall">Select all</button><button id="tpnone">Select none</button><span><b>${n}</b> teachers → <b>${Math.ceil(n/3)}</b> A4 page(s)</span></div>
-<div class="secs" style="margin-top:10px">${S.teachers.map(t=>`<label><input type="checkbox" data-tpt="${t.id}" ${tpSel.has(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+<div class="secs" style="margin-top:10px">${TS().map(t=>`<label><input type="checkbox" data-tpt="${t.id}" ${tpSel.has(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
 <div class="row"><button class="pri" id="tpgo" ${S.units.length&&n?'':'disabled'}>Download PDF</button></div>
 <p class="hint">PDF বানাতে ইন্টারনেট লাগবে। নাম আর বিষয় ইংরেজিতে থাকলে PDF-এ ঠিকঠাক আসবে।</p>`}
 async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
- const doc=new J.jsPDF({unit:'mm',format:'a4'});const o=occ();const list=S.teachers.filter(t=>tpSel.has(t.id));
+ const doc=new J.jsPDF({unit:'mm',format:'a4'});const o=occ();const list=TS().filter(t=>tpSel.has(t.id));
  const M=8,W=210-2*M,BH=(297-2*M)/3,MP=maxP(),dayW=13,cw=(W-dayW)/MP,TF=+S.tiffin||0;
  const fit=(txt,max,size,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
  list.forEach((t,i)=>{const k=i%3;if(i&&!k)doc.addPage();const y0=M+k*BH;
@@ -351,7 +353,7 @@ async function makeTeacherPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
  await saveFile('Teacher-Routines-A4.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- TEACHER SUMMARY: fairness overview ---------- */
-function tStats(){const o=occ();return S.teachers.map(t=>{const mine=S.units.filter(u=>A(u.a)?.tid===t.id);
+function tStats(){const o=occ();return TS().map(t=>{const mine=S.units.filter(u=>A(u.a)?.tid===t.id);
  const perDay=S.days.map((_,di)=>mine.filter(u=>u.d===di).length);
  const avail=S.days.reduce((n,d,di)=>n+((t.off||[]).includes(di)?0:d.p),0);
  const first=mine.filter(u=>u.p===0).length,last=mine.filter(u=>u.p===S.days[u.d].p-1).length;
@@ -396,7 +398,7 @@ async function makeMasterPdf(kind){let J;try{J=await loadPDF()}catch(e){return m
  const PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),W=PW-2*M;
  const fit=(txt,max,size)=>{let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
  const cell=(si,di,p)=>{const i=o.sec[di+'|'+p+'|'+si];if(i===undefined)return null;const a=A(S.units[i].a);return a?{sub:cellSub(a),tc:cellCode(a)}:null};
-const legend=(y,lw)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.tid===t.id));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(0);
+const legend=(y,lw)=>{const used=TS().filter(t=>S.units.some(u=>A(u.a)?.tid===t.id));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(0);
   const lines=doc.splitTextToSize('Teacher codes:  '+used.map(t=>code(t)+' = '+t.name).join('   |   '),lw||W);doc.text(lines,M,y)};
  const title=(t)=>{doc.setTextColor(0);doc.setFont('helvetica','bold');fit(S.school||'',W*0.6,15);doc.text(S.school||'',M,M+5);doc.setFontSize(13);doc.text(t,M+W,M+5,{align:'right'})};
  if(wk){
@@ -449,7 +451,7 @@ return `<h2>Teacher Conditions</h2><p class="hint">যে ঘর ফাঁকা
 <li><b>Off days</b> — যেদিন টিচার আসেন না বা তাঁকে ক্লাস দেওয়া যাবে না, সেদিনে টিক দিন।</li>
 <li><b>Not available periods</b> — নির্দিষ্ট দিনের নির্দিষ্ট পিরিয়ডে টিচার থাকতে পারবেন না (যেমন Mon P1, P2)। টিক দিলে অ্যাপ সেই পিরিয়ডে তাঁকে কখনো ক্লাস দেবে না।</li>
 <li><b>Preferred time</b> — কোন দিন কোন পিরিয়ডের মধ্যে ক্লাস দিলে ভালো। যেমন Mon: P1–P4। অ্যাপ যতটা সম্ভব মানবে; একান্ত না পারলে অন্য পিরিয়ডে দেবে আর Make Routine পাতায় দেখাবে।</li></ul></div>
-${S.teachers.map(t=>`<div class="er"><div class="eh"><b>${esc(t.name)}</b> <span class="hint">(${esc(t.type)})</span></div>
+${TS().map(t=>`<div class="er"><div class="eh"><b>${esc(t.name)}</b> <span class="hint">(${esc(t.type)})</span></div>
 <div class="row"><label>Min 1st period <input type="number" min="0" data-cf="minF" data-id="${t.id}" value="${esc(t.minF??'')}" placeholder="—" style="width:70px"></label>
 <label>Max 1st period <input type="number" min="0" data-cf="maxF" data-id="${t.id}" value="${esc(t.maxF??'')}" placeholder="—" style="width:70px"></label>
 <div style="width:100%"><span class="hint" style="margin:0">1st period in class (one or more): </span><div class="secs">${(()=>{const fs=fsList(t);const ks=[...new Set(S.assigns.filter(a=>a.tid===t.id&&!isDbl(a)).map(a=>a.secs.join('+')))];fs.forEach(k=>{if(!ks.includes(k))ks.push(k)});
@@ -533,7 +535,7 @@ const tc={};S.units.forEach(u=>{const a=A(u.a);if(a)tc[a.tid]=(tc[a.tid]||0)+1})
 return `<div class="card"><b>Result</b> — ${S.units.length} classes placed. ${un.length?`<span class="bad">${un.length} could not be placed</span>`:'<span class="good">All classes placed</span>'} <button data-tab="empty">See empty periods →</button>
 ${un.length?`<ul>${groupUn(un).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>
 ${condReport()}<div class="card"><b>Teacher load</b><div class="scroll"><table><tr><th>Teacher</th><th class="n">Classes in routine</th><th class="n">Max/week</th><th>Load</th></tr>
-${S.teachers.map(t=>{const c=tc[t.id]||0,p=t.maxW?Math.min(100,c/t.maxW*100):0;return `<tr><td>${esc(t.name)}</td><td class="n">${c}</td><td class="n">${t.maxW}</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`}).join('')}</table></div></div>
+${TS().map(t=>{const c=tc[t.id]||0,p=t.maxW?Math.min(100,c/t.maxW*100):0;return `<tr><td>${esc(t.name)}</td><td class="n">${c}</td><td class="n">${t.maxW}</td><td><div class="bar"><i style="width:${p}%"></i></div></td></tr>`}).join('')}</table></div></div>
 <div class="card"><b>Empty periods per section</b><div class="scroll"><table><tr><th>Section</th><th class="n">Filled</th><th class="n">Empty</th></tr>
 ${S.secs.map(s=>{const f=secFill[s]||0,e=secSlots(s)-f;return `<tr><td>${esc(s)}</td><td class="n">${f}</td><td class="n ${e?'bad':''}">${e}</td></tr>`}).join('')}</table></div></div>`}
 function condReport(){const fc=firstCount();const o=occ();const rows=[];
@@ -667,8 +669,8 @@ function vClass(){const o=occ();const list=view.sec==='all'?S.secs:[view.sec];
 return `<h2>Class-wise routine</h2>${noRoutine()}<div class="row np"><select id="vsec"><option value="all">All sections</option>${S.secs.map(s=>`<option ${view.sec===s?'selected':''}>${esc(s)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
 <p class="hint np">বদলাতে: একটা ঘরে টাচ করুন, তারপর একই সেকশনের আরেকটা ঘরে টাচ করুন — দুটো অদলবদল হবে। টিচার বা সেকশনে clash হলে বদলাবে না।</p>
 ${list.map(s=>`<div class="pg"><h3>${esc(S.school)} — Class ${esc(s)}</h3><div class="scroll">${secGrid(s,o)}</div></div>`).join('')}`}
-function vTeacher(){const o=occ();const list=view.tch==='all'?S.teachers:S.teachers.filter(t=>t.id===view.tch);
-return `<h2>Teacher-wise routine</h2>${noRoutine()}<div class="row np"><select id="vtch"><option value="all">All teachers</option>${S.teachers.map(t=>`<option value="${t.id}" ${view.tch===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
+function vTeacher(){const o=occ();const list=view.tch==='all'?TS():S.teachers.filter(t=>t.id===view.tch);
+return `<h2>Teacher-wise routine</h2>${noRoutine()}<div class="row np"><select id="vtch"><option value="all">All teachers</option>${TS().map(t=>`<option value="${t.id}" ${view.tch===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
 ${list.map(t=>{const g=tchGrid(t,o);return `<div class="np row" style="margin-top:10px"><button data-tremake="${t.id}" style="color:var(--g2);border-color:var(--g2)">↻ Re-make only ${esc(t.name)}'s classes</button></div><div class="pg"><h3>${esc(t.name)} (${esc(t.type)}) — ${g.c} classes / week, 1st period ${firstCount()[t.id]||0} days</h3><div class="scroll">${g.h}</div></div>`}).join('')}`}
 function vMaster(){const o=occ();const ds=view.day==='all'?S.days.map((_,i)=>i):[+view.day];
 return `<h2>Master chart</h2>${noRoutine()}<div class="row np"><select id="vday"><option value="all">All days</option>${S.days.map((d,i)=>`<option value="${i}" ${String(view.day)===String(i)?'selected':''}>${esc(d.n)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
@@ -678,7 +680,7 @@ S.secs.forEach(s=>{h+=`<tr><td class="dh">${esc(s)}</td>`;for(let p=0;p<d.p;p++)
  h+=p>=secP(s,di)?'<td class="na"></td>':i===undefined?'<td class="emp" style="cursor:default">—</td>':(a=>`<td style="cursor:default;background:${subCol(cellSub(a))}"><span class="s">${esc(cellSub(a))}</span><span class="t">${esc(cellCode(a))}</span></td>`)(A(S.units[i].a));
  if(p+1===+S.tiffin&&p+1<d.p)h+='<td class="tf"></td>'}h+='</tr>'});
 return h+'</table></div></div>'}).join('')}
-<p class="hint">Short code: ${S.teachers.map(t=>`${esc(code(t))} = ${esc(t.name)}`).join(', ')}</p>`}
+<p class="hint">Short code: ${TS().map(t=>`${esc(code(t))} = ${esc(t.name)}`).join(', ')}</p>`}
 
 function proxyData(){const o=[];S.units.forEach(u=>{const a=A(u.a),t=T(a?.tid);if(a&&t)o.push({teacher:t.name,day:S.days[u.d].n,period:u.p+1,class:a.secs.join('+'),subject:a.sub})});
 return o.sort((x,y)=>x.teacher.localeCompare(y.teacher)||S.days.findIndex(d=>d.n===x.day)-S.days.findIndex(d=>d.n===y.day)||x.period-y.period)}
@@ -737,6 +739,8 @@ if(b.dataset.delsec!==undefined){e.preventDefault();const s=S.secs[+b.dataset.de
 const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
+if(b.dataset.tup||b.dataset.tdn){const id=b.dataset.tup||b.dataset.tdn,t=T(id),L=TS().filter(x=>tRank(x)===tRank(t)),i=L.indexOf(t),o=L[i+(b.dataset.tup?-1:1)];
+ if(o){const a=S.teachers.indexOf(t),c=S.teachers.indexOf(o);S.teachers[a]=o;S.teachers[c]=t;save();render()}return}
 if(b.dataset.delt){const t=T(b.dataset.delt);if(S.assigns.some(a=>a.tid===t.id)){msg('Remove this teacher\'s subject lines first');return}S.teachers=S.teachers.filter(x=>x!==t);save();render();return}
 if(id==='pastet'){let n=0;document.getElementById('pt').value.split(/\r?\n/).forEach(l=>{const c=splitRow(l);if(!c[0]||/^name$/i.test(c[0]))return;const ty=(c[2]||'Permanent').toLowerCase();
  S.teachers.push({id:uid(),name:c[0],code:c[1]||'',type:ty.startsWith('para')?'Para':ty.startsWith('con')?'Contractual':'Permanent',maxW:+c[3]||30,maxD:+c[4]||6});n++});save();render();msg(n+' teacher(s) added');return}
@@ -770,7 +774,7 @@ if(id==='sgdel'){if(S.sign){delete S.sign.img}save();render();return}
 if(id==='sgtoday'){const d=new Date();S.sign=S.sign||{};S.sign.date=[d.getDate(),d.getMonth()+1,d.getFullYear()].map((v,i)=>i<2?String(v).padStart(2,'0'):v).join('-');save();render();return}
 if(b.dataset.ezdelm){S.assigns=S.assigns.filter(a=>a.id!==b.dataset.ezdelm);clearRoutine();save();render();return}
 if(b.dataset.ezplus){const k=view.ez+'|'+b.dataset.ezplus;ezExtra[k]=(ezExtra[k]||0)+1;render();return}
-if(id==='ezprev'||id==='eznext'){const i=S.teachers.findIndex(x=>x.id===view.ez)+(id==='eznext'?1:-1);if(S.teachers[i]){view.ez=S.teachers[i].id;render();scrollTo(0,0)}return}
+if(id==='ezprev'||id==='eznext'){const L=TS();const i=L.findIndex(x=>x.id===view.ez)+(id==='eznext'?1:-1);if(L[i]){view.ez=L[i].id;render();scrollTo(0,0)}return}
 if(b.dataset.sld!==undefined){subjList().splice(+b.dataset.sld,1);save();render();return}
 if(id==='sladd'){const v=document.getElementById('slnew').value.trim();if(v&&!subjList().some(x=>x.n.toLowerCase()===v.toLowerCase())){subjList().push({n:v,c:CLS.slice()});save();render();msg(v+' added — tick its classes')}return}
 if(b.dataset.ezdbl){const a=A(b.dataset.ezdbl);if(a){a.dbl=isDbl(a)?false:true;clearRoutine();save();render();msg(a.sub+': '+(isDbl(a)?'2 periods together':'single period'))}return}
