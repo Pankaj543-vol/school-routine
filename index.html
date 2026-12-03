@@ -265,6 +265,9 @@ function doApply(c){if(isLocked())return msg('🔒 আগে Unlock করুন
 
 /* ---------- 2D. AUTO ASSIGN: class needs + who can teach -> app shares out ---------- */
 let autoProp=null;
+function needWho(sec,sub){const man=S.assigns.filter(a=>!a.auto&&!a.grp&&a.secs.length===1&&a.secs[0]===sec&&a.sub===sub).map(a=>T(a.tid)?.name+' ('+a.pw+')');
+ const pr=autoProp?autoProp.filter(d=>d.sec===sec&&d.sub===sub&&d.tid).map(d=>T(d.tid)?.name+' ('+d.n+', proposed)'):[];
+ const au=!autoProp?S.assigns.filter(a=>a.auto&&a.secs[0]===sec&&a.sub===sub).map(a=>T(a.tid)?.name+' ('+a.pw+')'):[];return [...man,...pr,...au].join(', ')}
 function autoNeedSec(){if(!S.secs.includes(view.an))view.an=S.secs[0];return view.an}
 function autoDemands(){const D=[];S.need=S.need||{};
  S.secs.forEach(x=>{const nd=S.need[x]||{};Object.entries(nd).forEach(([sub,n])=>{n=+n||0;if(!n)return;
@@ -273,9 +276,10 @@ function autoDemands(){const D=[];S.need=S.need||{};
 const BANDS=[['V–VIII',['V','VI','VII','VIII']],['IX–X',['IX','X']],['XI–XII',['XI','XII']]];
 const canT=(t,sub,sec)=>((t.can||{})[sub]||[]).includes(sec.split('-')[0]);
 function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(a=>{if(!a.auto)load[a.tid]=(load[a.tid]||0)+pwP(a)});
- D.forEach(d=>d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id));
+ D.forEach(d=>{d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id);const ft=((S.needT||{})[d.sec]||{})[d.sub];if(ft&&T(ft)){d.fix=ft;if(!d.opts.includes(ft))d.opts.unshift(ft)}});
+ D.filter(d=>d.fix).forEach(d=>{d.tid=d.fix;load[d.fix]=(load[d.fix]||0)+d.n});
  D.sort((a,b)=>a.opts.length-b.opts.length||b.n-a.n);
- D.forEach(d=>{let best=null,bv=1e9;d.opts.forEach(id=>{const t=T(id),l=load[id]||0;if(l+d.n>(+t.maxW||0))return;
+ D.forEach(d=>{if(d.fix)return;let best=null,bv=1e9;d.opts.forEach(id=>{const t=T(id),l=load[id]||0;if(l+d.n>(+t.maxW||0))return;
    const mw=num(t.minW)||0;let v=l/(+t.maxW||1)*100;if(l<mw)v-=50;if(S.assigns.some(a=>a.tid===id&&a.secs.includes(d.sec))||D.some(e=>e!==d&&e.tid===id&&e.sec===d.sec))v-=15;if((t.prefSecs||[]).includes(d.sec))v-=40;if(v<bv){bv=v;best=id}});
   d.tid=best;if(best)load[best]=(load[best]||0)+d.n});
  D.sort((a,b)=>S.secs.indexOf(a.sec)-S.secs.indexOf(b.sec)||a.sub.localeCompare(b.sub));autoProp=D}
@@ -286,7 +290,11 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
  return `<h2>Auto Assign</h2><p class="hint">১) প্রতিটা ক্লাসে কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) কোন টিচার কোন বিষয় পড়াতে পারেন, আর কোন স্তরে (V–VIII, IX–X, XI–XII) টিক দিন। ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
 <div class="card"><b style="font-size:17px">1. Class needs</b>
 <div class="row" style="margin-top:8px"><select id="ansec">${S.secs.map(x=>`<option ${x===sec?'selected':''}>${esc(x)}</option>`).join('')}</select><span class="${tot>slots?'bad':tot===slots?'good':''}">Total <b>${tot}</b> of ${slots} periods</span></div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin-top:8px">${subs.map(n=>`<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:3px 0"><span>${esc(n)}</span><input type="number" min="0" data-need="${esc(n)}" value="${nd[n]||''}" placeholder="—" style="width:62px;min-height:36px"></label>`).join('')}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 14px;margin-top:8px">${subs.map(n=>{const ft=((S.needT||{})[sec]||{})[n]||'';const who=needWho(sec,n);
+ const el=TS().filter(x=>canT(x,n,sec)),oth=TS().filter(x=>!canT(x,n,sec));
+ return `<div style="border-bottom:1px solid var(--line);padding:4px 0;${nd[n]?'':'opacity:.8'}"><div style="display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:6px;align-items:center"><b>${esc(n)}</b><input type="number" min="0" data-need="${esc(n)}" value="${nd[n]||''}" placeholder="—" style="width:58px;min-height:34px"></div>
+${nd[n]?`<select data-ntid="${esc(n)}" style="width:100%;min-height:32px;margin-top:3px;font-size:14px;padding:2px 6px"><option value="">Teacher: auto</option>${el.map(x=>`<option value="${x.id}" ${x.id===ft?'selected':''}>${esc(x.name)}</option>`).join('')}${oth.length?`<optgroup label="Others">${oth.map(x=>`<option value="${x.id}" ${x.id===ft?'selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`:''}</select>
+${who?`<div style="font-size:13px;color:var(--g2);margin-top:2px">→ ${esc(who)}</div>`:''}`:''}</div>`}).join('')}</div>
 <div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div></div>
 <div class="card"><b style="font-size:17px">2. Who can teach what</b>
 ${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
@@ -1001,6 +1009,7 @@ if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];
 if(false){}
 if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
+if(el.dataset.ntid){const sec=autoNeedSec();S.needT=S.needT||{};S.needT[sec]=S.needT[sec]||{};if(el.value)S.needT[sec][el.dataset.ntid]=el.value;else delete S.needT[sec][el.dataset.ntid];if(autoProp)autoDistribute();save();render();return}
 if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
 if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
 if(el.dataset.psec){const t=T(view.at);const L=new Set(t.prefSecs||[]);el.checked?L.add(el.dataset.psec):L.delete(el.dataset.psec);t.prefSecs=[...L];autoProp=null;save();return}
