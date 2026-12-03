@@ -84,7 +84,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 const DEF_SECS=['V-A','V-B','VI-A','VI-B','VII-A','VII-B','VIII-A','VIII-B','IX-A','IX-B','X','XI-Sci','XI-Arts','XII-Sci','XII-Arts'];
 const DEF_DAYS=[['Mon',7],['Tue',7],['Wed',7],['Thu',7],['Fri',7],['Sat',4]];
 let S=load()||{school:'Bandipur High School (H.S.)',days:DEF_DAYS.map(([n,p])=>({n,p})),tiffin:4,secs:DEF_SECS.slice(),teachers:[],assigns:[],units:[],unplaced:[]};
-let tab='setup',view={sec:'all',tch:'all',day:0,bt:'',es:'all'},selCell=null;
+let tab='setup',_t0=0,view={sec:'all',tch:'all',day:0,bt:'',es:'all'},selCell=null;
 const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -99,7 +99,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['subjects','3. Subjects'],['byt',"3A. Teacher's Classes"],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
 const TGRP={groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
@@ -196,22 +196,22 @@ function vEasy(){if(!S.teachers.length)return `<h2>Easy Entry</h2><p class="card
  const tot=mine.reduce((n,a)=>n+pwP(a),0);const subs=[...new Set(S.assigns.map(a=>a.sub).filter(Boolean))].sort();
  let rows='';keys.forEach(sec=>{const grp=sec.includes('+');const list=mine.filter(a=>a.secs.join('+')===sec);const extra=ezExtra[t.id+'|'+sec]||0;
   const items=[...list.map(a=>({a})),...Array(Math.max(list.length?0:1,extra)).fill(0).map(()=>({a:null}))];
-  items.forEach((it,k)=>{const a=it.a;rows+=`<div class="ezr" data-sec="${esc(sec)}" data-aid="${a?a.id:''}" style="display:grid;grid-template-columns:78px minmax(0,1fr) 70px 36px;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)">
+  items.forEach((it,k)=>{const a=it.a;rows+=`<div class="ezr" data-sec="${esc(sec)}" data-aid="${a?a.id:''}" style="display:grid;grid-template-columns:70px minmax(0,1fr) 62px 52px 34px;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)">
 <b style="${grp?'color:var(--blue);font-size:13px;line-height:1.2':''}">${k?'':grp?esc(sec.split('-')[0])+' together<br><span style="font-weight:400">('+esc(sec.split('+').map(x=>x.split('-')[1]||x).join(' + '))+')</span>':esc(sec)}</b>${(()=>{const opts=subjFor(sec),cur=a?a.sub:'',key=t.id+'|'+sec+'|'+k;
  if(ezOther[key])return `<input data-ezs value="${esc(cur)}" placeholder="Type subject" style="min-height:38px;${a?'background:var(--pan)':''}">`;
  return `<select data-ezs data-ezk="${esc(key)}" style="min-height:38px;${a?'background:var(--pan)':''}"><option value="">—</option>${opts.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('')}${cur&&!opts.includes(cur)?`<option selected>${esc(cur)}</option>`:''}<option value="__other">Other…</option></select>`})()}
-<span style="display:flex;flex-direction:column;align-items:flex-start"><input data-ezp type="number" min="1" value="${a?a.pw:''}" placeholder="—" style="min-height:38px;width:70px;${a?'background:var(--pan)':''}">${a&&(isDbl(a)||a.dbl===false)?`<button data-ezdbl="${a.id}" style="min-height:26px;padding:1px 6px;font-size:11px;margin-top:2px;color:var(--blue);border-color:var(--blue)">${isDbl(a)?'×2 periods ⇄':'1 period ⇄'}</button>`:''}</span>
+<span style="display:flex;flex-direction:column;align-items:flex-start"><input data-ezp type="number" min="1" value="${a?a.pw:''}" placeholder="—" style="min-height:38px;width:70px;${a?'background:var(--pan)':''}">${a&&(isDbl(a)||a.dbl===false)?`<button data-ezdbl="${a.id}" style="min-height:26px;padding:1px 6px;font-size:11px;margin-top:2px;color:var(--blue);border-color:var(--blue)">${isDbl(a)?'×2 periods ⇄':'1 period ⇄'}</button>`:''}</span><input data-ezm type="number" min="1" max="4" value="${a?(+a.md||1):1}" title="Most times in one day" style="min-height:38px;width:52px;${a?'background:var(--pan)':''}">
 ${k===items.length-1&&a?`<button data-ezplus="${esc(sec)}" title="another subject in ${esc(sec)}" style="min-height:38px;padding:2px">+</button>`:'<span></span>'}</div>`})});
- return `<h2>Easy Entry</h2><p class="hint">টিচার বেছে নিন। যে ক্লাসে পড়ান, শুধু সেই লাইনে বিষয় আর সপ্তাহে কটা লিখুন। বাকি ফাঁকা থাকবে। একই ক্লাসে দুটো বিষয় হলে পাশের + চাপুন। Practical (যেমন Physics Practical) বাছলে সংখ্যাটা হলো সপ্তাহে কটা practical — প্রতিটা নিজে থেকে পরপর ২ পিরিয়ড নেবে। দুটো সেকশন একসঙ্গে বসলে (যেমন XI Sci আর Arts-এর Bengali) নীল <b>“together”</b> লাইনে লিখুন। কোনো লাইন মুছতে হলে বিষয়ের ঘরটা খালি করে দিন।</p>
+ return `<h2>Easy Entry</h2><p class="hint">টিচার বেছে নিন। যে ক্লাসে পড়ান, শুধু সেই লাইনে বিষয় আর সপ্তাহে কটা লিখুন। বাকি ফাঁকা থাকবে। একই ক্লাসে দুটো বিষয় হলে পাশের + চাপুন। Practical (যেমন Physics Practical) বাছলে সংখ্যাটা হলো সপ্তাহে কটা practical — প্রতিটা নিজে থেকে পরপর ২ পিরিয়ড নেবে। দুটো সেকশন একসঙ্গে বসলে (যেমন XI Sci আর Arts-এর Bengali) নীল <b>“together”</b> লাইনে লিখুন। কোনো লাইন মুছতে হলে বিষয়ের ঘরটা খালি করে দিন। <b>Per day</b> = একদিনে সর্বোচ্চ কতবার (সাধারণত 1; Math দিনে ২টে হলে 2)।</p>
 <div class="row"><select id="vez" style="flex:1;min-width:200px">${S.teachers.map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
 <datalist id="ezsubs">${subs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-<div class="card" style="padding:8px 12px"><div style="display:grid;grid-template-columns:78px minmax(0,1fr) 70px 36px;gap:6px;font-size:13px;color:var(--mut)"><span>Class</span><span>Subject</span><span>Per week</span><span></span></div>${rows}</div>
-${merged.length?`<div class="card"><b>Together classes</b> <span class="hint">(অন্য রকম একসঙ্গে বসা — বদলাতে 3A পাতা)</span><ul style="margin:6px 0">${merged.map(a=>`<li>${esc(a.secs.join(' + '))} — ${esc(a.sub)}: ${a.pw}</li>`).join('')}</ul></div>`:''}
+<div class="card" style="padding:8px 12px"><div style="display:grid;grid-template-columns:70px minmax(0,1fr) 62px 52px 34px;gap:6px;font-size:13px;color:var(--mut)"><span>Class</span><span>Subject</span><span>Per week</span><span>Per day</span><span></span></div>${rows}</div>
+${merged.length?`<div class="card"><b>Together classes</b> <span class="hint">(Excel থেকে আসা অন্য রকম একসঙ্গে বসা ক্লাস)</span><ul style="margin:6px 0">${merged.map(a=>`<li>${esc(a.secs.join(' + '))} — ${esc(a.sub)}: ${a.pw} <button class="dan" data-ezdelm="${a.id}" style="min-height:30px;padding:2px 8px">Delete</button></li>`).join('')}</ul></div>`:''}
 <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span>Total this week</span><b class="${tot>t.maxW?'bad':'good'}" style="font-size:20px">${tot} / ${t.maxW}</b></div>
 <div class="row"><button id="ezprev" ${ti>0?'':'disabled'}>← Previous teacher</button><button class="pri" id="eznext" ${ti<S.teachers.length-1?'':'disabled'}>Next teacher →</button></div>`}
-function ezSave(row){const sec=row.dataset.sec,aid=row.dataset.aid,sub=row.querySelector('[data-ezs]').value.trim(),pw=Math.round(+row.querySelector('[data-ezp]').value);
- if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw}}
- else{if(sub&&!subjList().some(x=>x.n.toLowerCase()===sub.toLowerCase()))subjList().push({n:sub,c:[sec.split('-')[0]]});if(!sub||!(pw>0)){save();return}const k=view.ez+'|'+sec;if(ezExtra[k])ezExtra[k]--;S.assigns.push({id:uid(),tid:view.ez,secs:sec.split('+'),sub,pw,md:1})}
+function ezSave(row){const sec=row.dataset.sec,aid=row.dataset.aid,sub=row.querySelector('[data-ezs]').value.trim(),pw=Math.round(+row.querySelector('[data-ezp]').value),md=Math.max(1,Math.round(+row.querySelector('[data-ezm]').value)||1);
+ if(aid){const a=A(aid);if(!a)return;if(!sub||!(pw>0)){S.assigns=S.assigns.filter(x=>x.id!==aid);msg(sec+': line removed')}else{a.sub=sub;a.pw=pw;a.md=md}}
+ else{if(sub&&!subjList().some(x=>x.n.toLowerCase()===sub.toLowerCase()))subjList().push({n:sub,c:[sec.split('-')[0]]});if(!sub||!(pw>0)){save();return}const k=view.ez+'|'+sec;if(ezExtra[k])ezExtra[k]--;S.assigns.push({id:uid(),tid:view.ez,secs:sec.split('+'),sub,pw,md})}
  clearRoutine();save();render()}
 
 /* ---------- 3A. TEACHER'S CLASSES (one teacher, many classes + subjects) ---------- */
@@ -515,7 +515,7 @@ return `<h2>Make Routine</h2>
 <div class="card"><b>Quick numbers</b><div class="scroll"><table>
 <tr><td>Total periods to fill (all sections, whole week)</td><td class="n">${need}</td></tr>
 <tr><td>Teachers' total Max/week</td><td class="n">${cap}</td></tr>
-<tr><td>Classes given in Subjects page</td><td class="n">${Object.values(sd).length?S.assigns.reduce((s,a)=>s+pwP(a),0):0}</td></tr>
+<tr><td>Classes given in Easy Entry / Choice Groups</td><td class="n">${Object.values(sd).length?S.assigns.reduce((s,a)=>s+pwP(a),0):0}</td></tr>
 </table></div>${cap<need?`<p class="hint">টিচারদের মোট লিমিট ${cap}, কিন্তু পিরিয়ড ${need}টা — merge না করলে কিছু পিরিয়ড ফাঁকা থাকবে।</p>`:''}</div>
 ${out.length?`<div class="card"><b class="bad">Check these first</b><ul>${out.map(o=>`<li>${esc(o)}</li>`).join('')}</ul></div>`:''}
 <div class="row"><button class="pri" id="gen" ${S.assigns.length?'':'disabled'}>Make routine automatically</button>${S.units.length?'<button class="dan" id="clr">Clear routine</button>':''}</div>
@@ -697,7 +697,7 @@ const isLocked=()=>!!(S.lock&&!unlocked);
 async function sha(x){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=2166136261;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'f'+h.toString(16)}}
 function vLock(){const L=S.lock;
  if(newRec)return `<h2>Lock</h2><div class="card" style="border:2px solid #d4600f"><b>Recovery code — খাতায় লিখে রাখুন</b><p style="font-size:28px;font-weight:700;letter-spacing:2px;margin:10px 0">${esc(newRec)}</p><p class="hint">পাসওয়ার্ড ভুলে গেলে এই কোড দিয়ে খোলা যাবে। এটা আর দেখানো হবে না।</p><button class="pri" id="lkok">I wrote it down — lock now</button></div>`;
- if(!L)return `<h2>Lock</h2><p class="hint">পাসওয়ার্ড দিয়ে টিচার আর ক্লাসের তথ্য লক করুন। লক থাকলে Setup, Teachers, Subject List, Easy Entry, Subjects, 3A, Section Periods, Conditions, Excel আপলোড, Restore আর Delete everything বদলানো যাবে না। রুটিন বানানো, দেখা আর PDF চলবে।</p>
+ if(!L)return `<h2>Lock</h2><p class="hint">পাসওয়ার্ড দিয়ে টিচার আর ক্লাসের তথ্য লক করুন। লক থাকলে Setup, Teachers, Subject List, Easy Entry, Choice Groups, Section Periods, Conditions, Excel আপলোড, Restore আর Delete everything বদলানো যাবে না। রুটিন বানানো, দেখা আর PDF চলবে।</p>
 <div class="card"><label>Password (at least 4 letters or numbers)<br><input id="lkp1" type="password" autocomplete="new-password" style="width:min(320px,100%)"></label><br><br><label>Same password again<br><input id="lkp2" type="password" autocomplete="new-password" style="width:min(320px,100%)"></label><br><br><button class="pri" id="lkset">Set password</button> <span class="bad">${esc(lockMsg)}</span></div>`;
  if(isLocked())return `<h2>🔒 Locked</h2><div class="card"><label>Password or recovery code<br><input id="lkin" type="password" autocomplete="current-password" style="width:min(320px,100%)"></label><br><br><button class="pri" id="lkun">Unlock</button> <span class="bad">${esc(lockMsg)}</span></div>`;
  return `<h2>🔓 Unlocked</h2><p class="hint">এখন তথ্য বদলানো যাবে। কাজ শেষে Lock now চাপুন। অ্যাপ বন্ধ করে খুললে নিজে থেকেই আবার লক হবে।</p>
@@ -762,6 +762,7 @@ if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
 if(id==='sgdel'){if(S.sign){delete S.sign.img}save();render();return}
 if(id==='sgtoday'){const d=new Date();S.sign=S.sign||{};S.sign.date=[d.getDate(),d.getMonth()+1,d.getFullYear()].map((v,i)=>i<2?String(v).padStart(2,'0'):v).join('-');save();render();return}
+if(b.dataset.ezdelm){S.assigns=S.assigns.filter(a=>a.id!==b.dataset.ezdelm);clearRoutine();save();render();return}
 if(b.dataset.ezplus){const k=view.ez+'|'+b.dataset.ezplus;ezExtra[k]=(ezExtra[k]||0)+1;render();return}
 if(id==='ezprev'||id==='eznext'){const i=S.teachers.findIndex(x=>x.id===view.ez)+(id==='eznext'?1:-1);if(S.teachers[i]){view.ez=S.teachers[i].id;render();scrollTo(0,0)}return}
 if(b.dataset.sld!==undefined){subjList().splice(+b.dataset.sld,1);save();render();return}
@@ -826,7 +827,7 @@ if(el.dataset.dp){const [id,d]=el.dataset.dp.split('|');const t=T(id);t.dayPref=
  if(el.value==='any')delete t.dayPref[d];else if(el.value==='early')t.dayPref[d]=[1,TF];else if(el.value==='late')t.dayPref[d]=[TF+1,MP];else t.dayPref[d]=t.dayPref[d]||[2,MP-1];clearRoutine();save();render();return}
 if(el.dataset.dpf||el.dataset.dpt){const [id,d]=(el.dataset.dpf||el.dataset.dpt).split('|');const t=T(id);const r=(t.dayPref||{})[d];if(!r)return;const v=Math.max(1,Math.min(maxP(),+el.value||1));if(el.dataset.dpf)r[0]=v;else r[1]=v;if(r[0]>r[1])r.reverse();clearRoutine();save();render();return}
 if(el.matches('select[data-ezs]')&&el.value==='__other'){ezOther[el.dataset.ezk]=true;render();return}
-if(el.matches('[data-ezs],[data-ezp]')){ezSave(el.closest('.ezr'));return}
+if(el.matches('[data-ezs],[data-ezp],[data-ezm]')){ezSave(el.closest('.ezr'));return}
 if(el.dataset.sldb!==undefined){subjList()[+el.dataset.sldb].dbl=el.checked;clearRoutine();save();return}
 if(el.dataset.sln!==undefined){const v=el.value.trim();if(v)subjList()[+el.dataset.sln].n=v;save();return}
 if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];x.c=el.checked?[...new Set([...x.c,c])]:x.c.filter(y=>y!==c);save();return}
