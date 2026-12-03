@@ -339,8 +339,10 @@ function vGrid(){const lv=view.lgl||'V–VIII';const rows=lv==='All'?S.secs:S.se
  let panel='';if(view.lg){const [sec,sub]=view.lg.split('|');const ls=lgLines(sec,sub),n=lgNeed(sec,sub),g=ls.reduce((t,a)=>t+(+a.pw||0),0);const C=lgCands(sec,sub);
   panel=`<div class="card" style="border:2px solid var(--g1)"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(sec)} — ${esc(sub)}</b><button id="lgclose">Close</button></div>
 <p style="margin:4px 0">Needed <b>${n||'—'}</b> · given <b class="${g<n?'bad':'good'}">${g}</b>${g<n?` · <span class="bad">${n-g} left</span>`:''}</p>
-${ls.map(a=>`<div class="row" style="padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;font-weight:600">${esc(T(a.tid)?.name||'?')}</span><input type="number" min="1" data-lgp="${a.id}" value="${a.pw}" style="width:70px"><button class="dan" data-lgx="${a.id}" style="min-height:38px;padding:2px 10px">✕</button></div>`).join('')}
-<div class="row" style="margin-top:8px"><select id="lgadd" style="flex:1;min-width:220px"><option value="">+ add teacher${n>g?` (gets ${n-g})`:''}</option>${C.map(c=>`<option value="${c.t.id}">${c.same?'✓ ':c.sub2?'• ':''}${esc(c.t.name)} — ${c.l}/${c.t.maxW}${c.incls?' · in this class':''}</option>`).join('')}</select></div>
+<p class="hint" style="margin:6px 0">যে টিচারকে যতগুলো দিতে চান, তাঁর পাশের ঘরে সংখ্যা লিখুন (একাধিক জনকে দেওয়া যায়)। ঘর খালি করলে বাদ।</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px">${(view.lgall?C:C.filter(c=>c.same||c.sub2||ls.some(a=>a.tid===c.t.id))).map(c=>{const ln=ls.find(a=>a.tid===c.t.id);return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:4px 6px;border-radius:8px;background:${ln?'#dff5e8':'transparent'};border-bottom:1px solid var(--line)">
+<span>${c.same?'✓ ':c.sub2?'• ':''}<b>${esc(c.t.name)}</b><br><span class="hint" style="margin:0">${c.l}/${c.t.maxW}${c.incls?' · in this class':''}</span></span><input type="number" min="0" data-lgt="${c.t.id}" value="${ln?ln.pw:''}" placeholder="—" style="width:64px;min-height:38px;font-size:16px;text-align:center"></div>`}).join('')}</div>
+<div class="row" style="margin-top:8px"><button id="lgall">${view.lgall?'Show only likely teachers':'Show all teachers'}</button></div>
 <p class="hint">✓ = এই স্তরে এই বিষয় পড়ান · • = অন্য স্তরে এই বিষয় পড়ান · পাশে এখনকার মোট / সর্বোচ্চ।</p></div>`}
  return `<h2>Lesson Grid</h2><p class="hint">সারিতে ক্লাস, কলামে বিষয়। ঘরে সপ্তাহে কটা লিখুন, তারপর নিচের বোতামে টিচার দিন। <span style="background:#ffd9e2;padding:0 4px">গোলাপি</span> = টিচার কম/নেই · <span style="background:#dff5e8;padding:0 4px">সবুজ</span> = সম্পূর্ণ · <span style="background:#ffe7c2;padding:0 4px">কমলা</span> = বেশি দেওয়া।</p>
 <div class="row"><span>Show</span>${['V–VIII','IX–X','XI–XII','All'].map(x=>`<button data-lgl="${x}" class="${x===lv?'on':''}">${x}</button>`).join('')}<button class="pri" id="lgfill" style="margin-left:auto">Fill pink cells automatically</button></div>
@@ -941,6 +943,7 @@ if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim()
 if(id==='fixgo'){runFix();return}
 if(b.dataset.lgl){view.lgl=b.dataset.lgl;render();return}
 if(b.dataset.lgo){view.lg=view.lg===b.dataset.lgo?'':b.dataset.lgo;render();return}
+if(id==='lgall'){view.lgall=!view.lgall;render();return}
 if(id==='lgclose'){view.lg='';render();return}
 if(b.dataset.lgx){S.assigns=S.assigns.filter(a=>a.id!==b.dataset.lgx);clearRoutine();save();render();return}
 if(id==='lgfill'){lgFill();return}
@@ -1061,6 +1064,8 @@ if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
 if(el.dataset.lgn){const [sec,sub]=el.dataset.lgn.split('|');S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);
  if(v){const others=subjList().map(x=>x.n).filter(k=>k!==sub).reduce((t,k)=>t+lgNeed(sec,k),0);if(others+v>secSlots(sec)){msg(`${sec}: সপ্তাহে ${secSlots(sec)}টা পিরিয়ড — আর ${Math.max(0,secSlots(sec)-others)}টা দেওয়া যাবে`);el.value=S.need[sec][sub]||'';return}S.need[sec][sub]=v}else delete S.need[sec][sub];save();render();return}
+if(el.dataset.lgt){const [sec,sub]=view.lg.split('|');const tid=el.dataset.lgt,v=Math.max(0,Math.round(+el.value)||0);const ln=lgLines(sec,sub).find(a=>a.tid===tid);
+ if(!v){if(ln)S.assigns=S.assigns.filter(a=>a!==ln)}else if(ln){ln.pw=v;delete ln.auto}else S.assigns.push({id:uid(),tid,secs:[sec],sub,pw:v,md:1});clearRoutine();save();render();return}
 if(el.id==='lgadd'&&el.value){const [sec,sub]=view.lg.split('|');const n=lgNeed(sec,sub),g=lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0);S.assigns.push({id:uid(),tid:el.value,secs:[sec],sub,pw:Math.max(1,n-g),md:1});clearRoutine();save();render();return}
 if(el.dataset.lgp){const a=A(el.dataset.lgp);if(a){a.pw=Math.max(1,Math.round(+el.value)||1);delete a.auto}clearRoutine();save();render();return}
 if(el.dataset.stt){const sec=autoNeedSec();S.secTeach=S.secTeach||{};const st=S.secTeach[sec]=S.secTeach[sec]||{};if(el.checked)st[el.dataset.stt]=st[el.dataset.stt]||[];else delete st[el.dataset.stt];autoProp=null;save();render();return}
