@@ -274,7 +274,7 @@ function autoDemands(){const D=[];S.need=S.need||{};
   const have=S.assigns.filter(a=>!a.auto&&!a.grp&&a.secs.length===1&&a.secs[0]===x&&a.sub===sub).reduce((t,a)=>t+(+a.pw||0),0);
   if(n-have>0)D.push({sec:x,sub,n:n-have})})});return D}
 const BANDS=[['V–VIII',['V','VI','VII','VIII']],['IX–X',['IX','X']],['XI–XII',['XI','XII']]];
-const canT=(t,sub,sec)=>((t.can||{})[sub]||[]).includes(sec.split('-')[0]);
+const canT=(t,sub,sec)=>{const st=(S.secTeach||{})[sec];if(st&&Object.keys(st).length)return (st[t.id]||[]).includes(sub);return ((t.can||{})[sub]||[]).includes(sec.split('-')[0])};
 function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(a=>{if(!a.auto)load[a.tid]=(load[a.tid]||0)+pwP(a)});
  D.forEach(d=>{d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id);const ft=((S.needT||{})[d.sec]||{})[d.sub];if(ft&&T(ft)){d.fix=ft;if(!d.opts.includes(ft))d.opts.unshift(ft)}});
  D.filter(d=>d.fix).forEach(d=>{d.tid=d.fix;load[d.fix]=(load[d.fix]||0)+d.n});
@@ -287,7 +287,7 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
  const tot=Object.values(nd).reduce((t,v)=>t+(+v||0),0),slots=secSlots(sec);
  if(!T(view.at))view.at=TS()[0]?.id;const t=T(view.at);
  const loadNow={};if(autoProp){S.assigns.forEach(a=>{if(!a.auto)loadNow[a.tid]=(loadNow[a.tid]||0)+pwP(a)});autoProp.forEach(d=>{if(d.tid)loadNow[d.tid]=(loadNow[d.tid]||0)+d.n})}
- return `<h2>Auto Assign</h2><p class="hint">১) প্রতিটা ক্লাসে কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) কোন টিচার কোন বিষয় পড়াতে পারেন, আর কোন স্তরে (V–VIII, IX–X, XI–XII) টিক দিন। ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
+ return `<h2>Auto Assign</h2><p class="hint">১) একটা ক্লাস বাছুন, কোন বিষয় সপ্তাহে কটা লাগবে লিখুন। ২) নিচের নীল বাক্সে সেই ক্লাসে কারা পড়ান টিক দিন, আর প্রত্যেকে কোন বিষয় পড়ান টিক দিন। সব ক্লাসে এভাবে করে ৩) Distribute চাপুন — অ্যাপ ভাগ করে প্রস্তাব দেখাবে; পছন্দ হলে Use this। Easy Entry-তে নিজে বসানো লাইনগুলো যেমন আছে থাকবে।</p>
 <div class="card"><b style="font-size:17px">1. Class needs</b>
 <div class="row" style="margin-top:8px"><select id="ansec">${S.secs.map(x=>`<option ${x===sec?'selected':''}>${esc(x)}</option>`).join('')}</select><span class="${tot>slots?'bad':tot===slots?'good':''}">Total <b>${tot}</b> of ${slots} periods</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 14px;margin-top:8px">${subs.map(n=>{const ft=((S.needT||{})[sec]||{})[n]||'';const who=needWho(sec,n);
@@ -295,8 +295,12 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
  return `<div style="border-bottom:1px solid var(--line);padding:4px 0;${nd[n]?'':'opacity:.8'}"><div style="display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:6px;align-items:center"><b>${esc(n)}</b><input type="number" min="0" data-need="${esc(n)}" value="${nd[n]||''}" placeholder="—" style="width:58px;min-height:34px"></div>
 ${nd[n]?`<select data-ntid="${esc(n)}" style="width:100%;min-height:32px;margin-top:3px;font-size:14px;padding:2px 6px"><option value="">Teacher: auto</option>${el.map(x=>`<option value="${x.id}" ${x.id===ft?'selected':''}>${esc(x.name)}</option>`).join('')}${oth.length?`<optgroup label="Others">${oth.map(x=>`<option value="${x.id}" ${x.id===ft?'selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`:''}</select>
 ${who?`<div style="font-size:13px;color:var(--g2);margin-top:2px">→ ${esc(who)}</div>`:''}`:''}</div>`}).join('')}</div>
-<div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div></div>
-<div class="card"><b style="font-size:17px">2. Who can teach what</b>
+<div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div>
+${(()=>{const st=(S.secTeach||{})[sec]||{};const needSubs=subs.filter(n=>nd[n]);const chosen=TS().filter(x=>st[x.id]);
+ return `<div style="margin-top:14px;padding:10px;border:2px solid var(--g1);border-radius:10px;background:var(--g1l)"><b style="font-size:16px">Teachers who teach in ${esc(sec)}</b><span class="hint" style="margin:0"> — যাঁরা এই ক্লাসে পড়ান তাঁদের টিক দিন, তারপর প্রত্যেকের নিচে কোন কোন বিষয় পড়াতে পারেন টিক দিন</span>
+<div class="secs" style="margin-top:6px">${TS().map(x=>`<label style="font-size:14px;padding:5px 8px;${st[x.id]?'background:#fff;border-color:var(--g1)':''}"><input type="checkbox" data-stt="${x.id}" ${st[x.id]?'checked':''}> ${esc(x.name)}</label>`).join('')}</div>
+${chosen.length?`<div style="margin-top:8px">${chosen.map(x=>`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0"><b>${esc(x.name)}</b> <span class="hint" style="margin:0">can teach:</span><div class="secs" style="margin-top:4px">${(needSubs.length?needSubs:subs).map(n=>`<label><input type="checkbox" data-sts="${x.id}|${esc(n)}" ${(st[x.id]||[]).includes(n)?'checked':''}> ${esc(n)}</label>`).join('')}</div></div>`).join('')}</div>`:'<p class="hint" style="margin:6px 0 0">কাউকে টিক না দিলে নিচের “Who can teach what” (স্তর অনুযায়ী) থেকে নেওয়া হবে।</p>'}</div>`})()}</div>
+<div class="card"><b style="font-size:17px">2. Who can teach what</b> <span class="hint" style="margin:0">(ঐচ্ছিক — উপরে কোনো ক্লাসে টিচার না বাছলে তখন এটা কাজে লাগে)</span>
 ${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
 <div style="margin:8px 0;padding:8px;background:var(--g1l);border-radius:8px"><b>Preferred section(s)</b> <span class="hint" style="margin:0">— এই সেকশনে যত বেশি সম্ভব ক্লাস এঁকে দেওয়া হবে</span><div class="secs" style="margin-top:4px">${S.secs.map(x=>`<label><input type="checkbox" data-psec="${esc(x)}" ${(t.prefSecs||[]).includes(x)?'checked':''}> ${esc(x)}</label>`).join('')}</div></div>
 ${Object.keys(t.can||{}).map(sb=>{const allowed=(subjList().find(x=>x.n===sb)||{c:CLS}).c;return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><b>${esc(sb)}</b><button class="dan" data-cdel="${esc(sb)}" style="min-height:32px;padding:2px 8px">✕</button></div>
@@ -1009,6 +1013,8 @@ if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];
 if(false){}
 if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
+if(el.dataset.stt){const sec=autoNeedSec();S.secTeach=S.secTeach||{};const st=S.secTeach[sec]=S.secTeach[sec]||{};if(el.checked)st[el.dataset.stt]=st[el.dataset.stt]||[];else delete st[el.dataset.stt];autoProp=null;save();render();return}
+if(el.dataset.sts){const [tid,sub]=el.dataset.sts.split('|');const sec=autoNeedSec();const st=S.secTeach[sec];const L=new Set(st[tid]||[]);el.checked?L.add(sub):L.delete(sub);st[tid]=[...L];autoProp=null;save();return}
 if(el.dataset.ntid){const sec=autoNeedSec();S.needT=S.needT||{};S.needT[sec]=S.needT[sec]||{};if(el.value)S.needT[sec][el.dataset.ntid]=el.value;else delete S.needT[sec][el.dataset.ntid];if(autoProp)autoDistribute();save();render();return}
 if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
 if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
