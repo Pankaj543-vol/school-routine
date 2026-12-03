@@ -102,8 +102,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
-const TGRP={order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TGRP={fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -171,6 +171,57 @@ function vSubjList(){const L=subjList();return `<h2>Subject List</h2><p class="h
 <div class="scroll"><table><tr><th>Subject</th>${CLS.map(c=>`<th style="text-align:center">${c}</th>`).join('')}<th style="text-align:center">2 periods<br>together</th><th></th></tr>
 ${L.map((x,i)=>`<tr><td><input data-sln="${i}" value="${esc(x.n)}" style="min-width:140px"></td>${CLS.map(c=>`<td style="text-align:center"><input type="checkbox" data-slc="${i}|${c}" ${x.c.includes(c)?'checked':''} style="min-height:0;width:20px;height:20px"></td>`).join('')}<td style="text-align:center"><input type="checkbox" data-sldb="${i}" ${x.dbl?'checked':''} style="min-height:0;width:20px;height:20px"></td><td><button class="dan" data-sld="${i}" style="min-height:36px;padding:2px 8px">✕</button></td></tr>`).join('')}
 </table></div><div class="row" style="margin-top:10px"><input id="slnew" placeholder="New subject, e.g. Music"><button class="pri" id="sladd">Add subject</button></div>`}
+
+/* ---------- FIX SUGGESTIONS: what to change so the routine is complete ---------- */
+let fixRes=null,fixBusy='';
+function fixCount(){const out=[];const lm=loadMap();
+ TS().forEach(t=>{const g=lm[t.id]||0;if(g>(+t.maxW||0))out.push({txt:`${t.name}: ${g} classes given, but Max/week is ${t.maxW}.`,fix:`Max/week ${t.maxW} → ${g} করুন, অথবা ${g-t.maxW}টা ক্লাস অন্য টিচারকে দিন।`,ch:{k:'maxW',tid:t.id,v:g}});
+  const cap2=S.days.reduce((n,d,di)=>n+((t.off||[]).includes(di)?0:Math.min(+t.maxD||99,d.p-((t.block||{})[di]||[]).filter(p=>p<d.p).length)),0);
+  if(g>cap2)out.push({txt:`${t.name}: ${g} classes, but with Max/day ${t.maxD}, off days and not-available periods there is room for only ${cap2}.`,fix:`Max/day বাড়ান বা Off day / Not available কমান।`})});
+ const sd={},gs=new Set();S.assigns.forEach(a=>{if(a.grp){if(gs.has(a.grp))return;gs.add(a.grp)}a.secs.forEach(x=>sd[x]=(sd[x]||0)+pwP(a))});
+ S.secs.forEach(x=>{const v=sd[x]||0,c=secSlots(x);if(v>c)out.push({txt:`${x}: subjects total ${v}, but the week has only ${c} periods.`,fix:(num((S.secLast||{})[x])!==null?`Section Periods-এ ${x}-এর Last period বাড়ান, অথবা `:'')+`${v-c}টা ক্লাস কমান।`,ch:num((S.secLast||{})[x])!==null?{k:'secLast',sec:x,v:num(S.secLast[x])+1}:null});
+  else if(v<c)out.push({txt:`${x}: ${c-v} period(s) will stay empty (subjects total ${v} of ${c}).`,fix:`Easy Entry-তে ${x}-এ আরও ${c-v}টা ক্লাস দিন (না দিলেও রুটিন হবে, ঘর ফাঁকা থাকবে)।`,info:1})});
+ S.assigns.forEach(a=>{if(a.grp||isDbl(a))return;const days=S.days.filter((d,di)=>d.p&&!(T(a.tid)?.off||[]).includes(di)).length;if(+a.pw>days*(+a.md||1))out.push({txt:`${T(a.tid)?.name}: ${a.secs.join('+')} ${a.sub} needs ${a.pw} per week, but with Per day ${a.md||1} only ${days*(+a.md||1)} fit.`,fix:`Easy Entry-তে Per day ${(+a.md||1)+1} করুন।`,ch:{k:'md',aid:a.id,v:(+a.md||1)+1}})});
+ return out}
+function fixCands(){const C=[],tids=new Set(),secs=new Set(),aids=new Set();(S.unplaced||[]).forEach(id=>{const a=A(id);if(!a)return;tids.add(a.tid);a.secs.forEach(x=>secs.add(x));aids.add(a.id);if(a.grp)grpM(a.grp).forEach(m=>tids.add(m.tid))});
+ const nm=id=>T(id)?.name||'?';
+ tids.forEach(id=>{const t=T(id);if(!t)return;
+  C.push({cost:1,lab:`${nm(id)}: Max/day ${t.maxD} → ${(+t.maxD||6)+1}`,ch:{k:'maxD',tid:id,v:(+t.maxD||6)+1}});
+  if(num(t.maxRow)!==null)C.push({cost:2,lab:`${nm(id)}: remove "Max in a row ${t.maxRow}"`,ch:{k:'maxRow',tid:id,v:''}});
+  if(num(t.minF)!==null||num(t.maxF)!==null||fsList(t).length)C.push({cost:2,lab:`${nm(id)}: remove 1st-period rules`,ch:{k:'first',tid:id}});
+  if(Object.keys(t.dayPref||{}).length)C.push({cost:1,lab:`${nm(id)}: remove preferred times`,ch:{k:'pref',tid:id}});
+  if(Object.keys(t.block||{}).length)C.push({cost:3,lab:`${nm(id)}: remove "Not available periods"`,ch:{k:'block',tid:id}});
+  (t.off||[]).forEach(d=>C.push({cost:3,lab:`${nm(id)}: remove ${S.days[d].n} as off day`,ch:{k:'off',tid:id,d}}));
+  const g=loadMap()[id]||0;if(g>(+t.maxW||0))C.push({cost:1,lab:`${nm(id)}: Max/week ${t.maxW} → ${g}`,ch:{k:'maxW',tid:id,v:g}})});
+ aids.forEach(aid=>{const a=A(aid);if(a&&!a.grp&&!isDbl(a))C.push({cost:1,lab:`${nm(a.tid)}: ${a.secs.join('+')} ${a.sub} Per day ${a.md||1} → ${(+a.md||1)+1}`,ch:{k:'md',aid,v:(+a.md||1)+1}})});
+ secs.forEach(x=>{const L=num((S.secLast||{})[x]);if(L!==null&&L<maxP())C.push({cost:2,lab:`${x}: Last period ${L} → ${L+1}`,ch:{k:'secLast',sec:x,v:L+1}})});
+ return C.slice(0,24)}
+function applyCh(st,c){const t=c.tid?st.teachers.find(x=>x.id===c.tid):null;
+ if(c.k==='maxD')t.maxD=c.v;else if(c.k==='maxW')t.maxW=c.v;else if(c.k==='maxRow')t.maxRow='';else if(c.k==='first'){t.minF='';t.maxF='';t.firstSecs=[];delete t.firstSec}
+ else if(c.k==='pref')t.dayPref={};else if(c.k==='block')t.block={};else if(c.k==='off')t.off=(t.off||[]).filter(d=>d!==c.d);
+ else if(c.k==='md'){const a=st.assigns.find(x=>x.id===c.aid);if(a)a.md=c.v}else if(c.k==='secLast'){st.secLast=st.secLast||{};st.secLast[c.sec]=c.v}}
+function dryRun(mod){const keep=S;const st=JSON.parse(JSON.stringify(keep));(Array.isArray(mod)?mod:mod?[mod]:[]).forEach(c=>applyCh(st,c));S=st;let r;try{r=generate(null,true)}finally{S=keep}return r}
+async function runFix(){const C=fixCands();fixRes={base:null,list:[]};const wait=()=>new Promise(r=>setTimeout(r,15));
+ fixBusy='Checking the current routine…';render();await wait();let b=dryRun(null),b2=dryRun(null);fixRes.base=Math.min(b.un,b2.un);
+ for(let i=0;i<C.length;i++){fixBusy=`Testing change ${i+1} of ${C.length}…`;render();await wait();const r1=dryRun(C[i].ch),r2=r1.un?dryRun(C[i].ch):r1;C[i].un=Math.min(r1.un,r2.un);fixRes.list.push(C[i])}
+ fixRes.list.sort((x,y)=>x.un-y.un||x.cost-y.cost);
+ // combined plan: keep adding the next helpful change until nothing is left out
+ const good=fixRes.list.filter(c=>c.un<fixRes.base);let plan=[],cur=fixRes.base;
+ for(const c of good){if(cur===0||plan.length>=15)break;fixBusy=`Building a combined plan (${plan.length+1})…`;render();await wait();
+  const r1=dryRun([...plan,c].map(x=>x.ch)),r2=r1.un?dryRun([...plan,c].map(x=>x.ch)):r1;const u=Math.min(r1.un,r2.un);if(u<cur){plan.push(c);cur=u}}
+ fixRes.plan=plan;fixRes.planUn=cur;fixBusy='';render()}
+function vFix(){const cnt=fixCount();const left=(S.unplaced||[]).length;
+ return `<h2>Fix Suggestions</h2><p class="hint">রুটিন সম্পূর্ণ করতে কী কী বদলালে হয় — অ্যাপ নিজে কিছু বদলায় না, আপনি Apply চাপলে তবেই।</p>
+<div class="card"><b>Step 1 — Counting problems</b>${cnt.filter(x=>x.ch).length>1?` <button class="pri" id="fixcall" style="min-height:34px;padding:2px 10px">Apply all ${cnt.filter(x=>x.ch).length} fixes</button>`:''}${cnt.length?`<ul>${cnt.map((x,i)=>`<li style="margin:6px 0"><span class="${x.info?'':'bad'}">${esc(x.txt)}</span><br>→ ${esc(x.fix)} ${x.ch?`<button data-fixc="${i}" style="min-height:32px;padding:2px 10px">Apply</button>`:''}</li>`).join('')}</ul>`:'<p class="good">যোগফলে কোনো সমস্যা নেই।</p>'}</div>
+<div class="card"><b>Step 2 — Which change completes the routine</b>
+${!S.units.length?'<p class="hint">আগে Make Routine দিয়ে রুটিন বানান।</p>':!left?'<p class="good">রুটিন সম্পূর্ণ — কোনো ক্লাস বাদ পড়েনি।</p>':`<p>এখন <b class="bad">${left}</b>টা ক্লাস বাদ পড়েছে।</p>
+${fixBusy?`<p><b>${esc(fixBusy)}</b></p>`:`<button class="pri" id="fixgo">Find what to change</button>`}
+${fixRes&&!fixBusy&&fixRes.plan&&fixRes.plan.length>1?`<div class="er" style="border:2px solid var(--g2)"><b>Combined plan — এই ${fixRes.plan.length}টা বদল একসঙ্গে করলে বাদ পড়বে ${fixRes.planUn===0?'<span class="good">0 — routine complete</span>':fixRes.planUn}</b><ol style="margin:6px 0">${fixRes.plan.map(c=>`<li>${esc(c.lab)}</li>`).join('')}</ol><button class="pri" id="fixall">Apply all ${fixRes.plan.length} changes</button></div>`:''}
+${fixRes&&!fixBusy?`<p class="hint">এখনকার শর্তে বাদ পড়ে প্রায় <b>${fixRes.base}</b>টা। নিচে প্রতিটা বদলের পরে কতগুলো বাদ পড়বে — সবচেয়ে ভালো আগে।</p>
+<div class="scroll"><table><tr><th>#</th><th>Change</th><th class="n">Left out after</th><th></th></tr>
+${fixRes.list.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.lab)}</td><td class="n ${c.un===0?'good':c.un<fixRes.base?'':'bad'}">${c.un===0?'0 — complete':c.un}</td><td>${c.un<fixRes.base?`<button class="pri" data-fixa="${i}" style="min-height:34px;padding:2px 10px">Apply</button>`:''}</td></tr>`).join('')}
+</table></div>${fixRes.list.some(c=>c.un===0)?'':'<p class="hint">একটা বদলে সম্পূর্ণ হচ্ছে না। সবচেয়ে ভালোটা Apply করে আবার Find চাপুন — পরের বদল দেখাবে।</p>'}`:''}`}</div>`}
+function doApply(c){if(isLocked())return msg('🔒 আগে Unlock করুন');(Array.isArray(c)?c:[c]).forEach(x=>applyCh(S,x));fixRes=null;clearRoutine();save();msg('Applied — making routine…');setTimeout(()=>{generate();render();msg('Done: '+(S.unplaced.length?S.unplaced.length+' left out':'routine complete')+' (old one is in Saved Routines)')},30)}
 
 /* ---------- 2C. TEACHER ORDER (seniority) ---------- */
 function vOrder(){if(!S.teachers.length)return `<h2>Teacher Order</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
@@ -567,12 +618,12 @@ if(!anyRule)return '';
 return `<div class="card"><b>Teacher conditions</b> — ${uniq.length?`<span class="bad">${uniq.length} not met</span><ul>${uniq.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<span class="good">all met</span>'}</div>`}
 function groupUn(un){const m={};un.forEach(id=>{const a=A(id);if(!a)return;const k=`${T(a.tid)?.name} — ${a.secs.join('+')} ${a.sub}`;m[k]=(m[k]||0)+1});return Object.entries(m).map(([k,v])=>`${k}: ${v} class(es) left out`)}
 
-function generate(onlyTid){
+function generate(onlyTid,dry){
 const D=S.days,lm={};
 const asg=S.assigns.filter(a=>a.tid&&T(a.tid)&&a.secs.length&&a.sub&&+a.pw>0).map(a=>({...a,dbl:isDbl(a),secs:a.secs.filter(s=>S.secs.includes(s))})).filter(a=>a.secs.length);
 const slots=[];D.forEach((d,di)=>{for(let p=0;p<d.p;p++)slots.push([di,p])});
 let best=null;const t0=performance.now();
-for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
+for(let tr=0;tr<(dry?60:400)&&performance.now()-t0<(dry?900:2500);tr++){
  const sec=new Map(),tch=new Map(),aDay={},tDay={},tWk={},tF={};const placed=[];const un=[];const fixed=new Set();const TF=+S.tiffin||0;
  const k=(d,p,x)=>d+'|'+p+'|'+x;
  const tload={};asg.forEach(a=>tload[a.tid]=(tload[a.tid]||0)+(+a.pw)*(a.dbl?2:1));
@@ -645,6 +696,7 @@ for(let tr=0;tr<400&&performance.now()-t0<2500;tr++){
  const sf=Object.values(shortF).reduce((x,y)=>x+y,0);
  if(!best||un.length+sf*3<best.un.length+best.sf*3){best={pl,un,sf}}
  if(!un.length&&!sf)break}
+if(dry)return {un:best.un.length,sf:best.sf||0};
 const prevUn=onlyTid?(S.unplaced||[]).filter(id=>A(id)&&A(id).tid!==onlyTid):[];
 S.units=best.pl.map(x=>({a:x.a.id,d:x.d,p:x.p,...(x.a.dbl?{h:1}:{})}));S.unplaced=[...prevUn,...best.un];selCell=null;
 snapshot(onlyTid?'Only '+(T(onlyTid)?.name||''):'All teachers');save()}
@@ -705,7 +757,7 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
@@ -751,6 +803,11 @@ if(b.dataset.delsec!==undefined){e.preventDefault();const s=S.secs[+b.dataset.de
 const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
+if(id==='fixgo'){runFix();return}
+if(id==='fixcall'){doApply(fixCount().filter(x=>x.ch).map(x=>x.ch));return}
+if(id==='fixall'&&fixRes&&fixRes.plan){doApply(fixRes.plan.map(c=>c.ch));return}
+if(b.dataset.fixa!==undefined){const c=fixRes&&fixRes.list[+b.dataset.fixa];if(c)doApply(c.ch);return}
+if(b.dataset.fixc!==undefined){const c=fixCount()[+b.dataset.fixc];if(c&&c.ch)doApply(c.ch);return}
 if(b.dataset.tup||b.dataset.tdn){const id=b.dataset.tup||b.dataset.tdn,t=T(id),L=TS().filter(x=>tRank(x)===tRank(t)),i=L.indexOf(t),o=L[i+(b.dataset.tup?-1:1)];
  if(o){const a=S.teachers.indexOf(t),c=S.teachers.indexOf(o);S.teachers[a]=o;S.teachers[c]=t;save();render()}return}
 if(b.dataset.delt){const t=T(b.dataset.delt);if(S.assigns.some(a=>a.tid===t.id)){msg('Remove this teacher\'s subject lines first');return}S.teachers=S.teachers.filter(x=>x!==t);save();render();return}
