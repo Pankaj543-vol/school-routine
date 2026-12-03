@@ -102,8 +102,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['auto','2D. Auto Assign'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
-const TGRP={auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TGRP={grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -321,6 +321,38 @@ ${autoProp.map((d,i)=>`<tr><td><b>${esc(d.sec)}</b></td><td>${esc(d.sub)}</td><t
 <p class="hint">${autoProp.filter(d=>!d.tid).length?`<span class="bad">${autoProp.filter(d=>!d.tid).length}টা কাউকে দেওয়া যায়নি</span> — লাল ঘরগুলো দেখুন।`:'<span class="good">সব চাহিদা ভাগ হয়েছে।</span>'} টিচারের পাশে (এখন/সর্বোচ্চ)।</p>`:'<p class="good">ভাগ করার মতো কিছু বাকি নেই — সব চাহিদা Easy Entry-তে আগেই দেওয়া আছে।</p>'):''}</div>`}
 function autoUse(){S.assigns=S.assigns.filter(a=>!a.auto);let n=0;autoProp.forEach(d=>{if(!d.tid)return;S.assigns.push({id:uid(),tid:d.tid,secs:[d.sec],sub:d.sub,pw:d.n,md:1,auto:true});n++});
  autoProp=null;clearRoutine();save();render();msg(n+' class lines added to Easy Entry — now Make Routine')}
+
+/* ---------- LESSON GRID: classes x subjects, numbers + teachers in one place ---------- */
+function lgLines(sec,sub){return S.assigns.filter(a=>!a.grp&&a.secs.length===1&&a.secs[0]===sec&&a.sub===sub)}
+function lgNeed(sec,sub){const v=((S.need||{})[sec]||{})[sub];return v?+v:lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0)}
+function lgState(sec,sub){const n=lgNeed(sec,sub),g=lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0);if(!n&&!g)return '';if(g<n)return 'pink';if(g>n&&n)return 'over';return 'ok'}
+function lgLoad(){const m={};S.assigns.forEach(a=>{m[a.tid]=(m[a.tid]||0)+pwP(a)});return m}
+function lgBand(sec){const c=sec.split('-')[0];return BANDS.find(b=>b[1].includes(c))}
+function lgCands(sec,sub){const L=lgLoad(),band=lgBand(sec);return TS().map(t=>{const same=S.assigns.some(a=>a.tid===t.id&&a.sub===sub&&a.secs.some(x=>band&&band[1].includes(x.split('-')[0])));
+ const sub2=S.assigns.some(a=>a.tid===t.id&&a.sub===sub),incls=S.assigns.some(a=>a.tid===t.id&&a.secs.includes(sec));return {t,l:L[t.id]||0,same,sub2,incls,score:(same?0:sub2?1:2)*1000-(incls?100:0)+(L[t.id]||0)/(+t.maxW||1)*100}}).sort((a,b)=>a.score-b.score)}
+function vGrid(){const lv=view.lgl||'V–VIII';const rows=lv==='All'?S.secs:S.secs.filter(x=>(BANDS.find(b=>b[0]===lv)||[0,[]])[1].includes(x.split('-')[0]));
+ const cols=subjList().filter(x=>rows.some(r=>x.c.includes(r.split('-')[0]))).map(x=>x.n);const L=lgLoad();const pinks=S.secs.reduce((n,x)=>n+subjList().filter(y=>lgState(x,y.n)==='pink').length,0);
+ const cell=(sec,sub)=>{const ok=subjFor(sec).includes(sub)||lgLines(sec,sub).length;if(!ok)return `<td style="background:#eef0f4"></td>`;const st=lgState(sec,sub),ls=lgLines(sec,sub);
+  const bg=st==='pink'?'#ffd9e2':st==='ok'?'#dff5e8':st==='over'?'#ffe7c2':'#fff';
+  return `<td style="background:${bg};padding:3px;min-width:74px;vertical-align:top"><input type="number" min="0" data-lgn="${esc(sec)}|${esc(sub)}" value="${lgNeed(sec,sub)||''}" placeholder="—" style="width:100%;min-height:30px;padding:2px 4px;font-size:15px;text-align:center;background:transparent">
+<button data-lgo="${esc(sec)}|${esc(sub)}" style="width:100%;min-height:26px;padding:1px 3px;font-size:11px;margin-top:2px;background:#fff;border-color:${view.lg===sec+'|'+sub?'var(--g1)':'var(--line)'}">${ls.length?ls.map(a=>esc(code(T(a.tid)))+(ls.length>1?':'+a.pw:'')).join(' '):(lgNeed(sec,sub)?'+ teacher':'')}</button></td>`};
+ let panel='';if(view.lg){const [sec,sub]=view.lg.split('|');const ls=lgLines(sec,sub),n=lgNeed(sec,sub),g=ls.reduce((t,a)=>t+(+a.pw||0),0);const C=lgCands(sec,sub);
+  panel=`<div class="card" style="border:2px solid var(--g1)"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(sec)} — ${esc(sub)}</b><button id="lgclose">Close</button></div>
+<p style="margin:4px 0">Needed <b>${n||'—'}</b> · given <b class="${g<n?'bad':'good'}">${g}</b>${g<n?` · <span class="bad">${n-g} left</span>`:''}</p>
+${ls.map(a=>`<div class="row" style="padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;font-weight:600">${esc(T(a.tid)?.name||'?')}</span><input type="number" min="1" data-lgp="${a.id}" value="${a.pw}" style="width:70px"><button class="dan" data-lgx="${a.id}" style="min-height:38px;padding:2px 10px">✕</button></div>`).join('')}
+<div class="row" style="margin-top:8px"><select id="lgadd" style="flex:1;min-width:220px"><option value="">+ add teacher${n>g?` (gets ${n-g})`:''}</option>${C.map(c=>`<option value="${c.t.id}">${c.same?'✓ ':c.sub2?'• ':''}${esc(c.t.name)} — ${c.l}/${c.t.maxW}${c.incls?' · in this class':''}</option>`).join('')}</select></div>
+<p class="hint">✓ = এই স্তরে এই বিষয় পড়ান · • = অন্য স্তরে এই বিষয় পড়ান · পাশে এখনকার মোট / সর্বোচ্চ।</p></div>`}
+ return `<h2>Lesson Grid</h2><p class="hint">সারিতে ক্লাস, কলামে বিষয়। ঘরে সপ্তাহে কটা লিখুন, তারপর নিচের বোতামে টিচার দিন। <span style="background:#ffd9e2;padding:0 4px">গোলাপি</span> = টিচার কম/নেই · <span style="background:#dff5e8;padding:0 4px">সবুজ</span> = সম্পূর্ণ · <span style="background:#ffe7c2;padding:0 4px">কমলা</span> = বেশি দেওয়া।</p>
+<div class="row"><span>Show</span>${['V–VIII','IX–X','XI–XII','All'].map(x=>`<button data-lgl="${x}" class="${x===lv?'on':''}">${x}</button>`).join('')}<button class="pri" id="lgfill" style="margin-left:auto">Fill pink cells automatically</button></div>
+<p class="hint">${pinks?`<span class="bad">${pinks}টা ঘরে টিচার বাকি</span>`:'<span class="good">সব ঘরে টিচার দেওয়া হয়েছে</span>'}</p>
+${panel}
+<div class="scroll"><table style="width:auto;border-collapse:collapse"><tr><th style="position:sticky;left:0;z-index:1">Class</th>${cols.map(c=>`<th style="font-size:12px;text-align:center;min-width:74px">${esc(c)}</th>`).join('')}<th class="n">Total</th></tr>
+${rows.map(x=>{const tot=cols.reduce((t,c)=>t+lgNeed(x,c),0),sl=secSlots(x);return `<tr><td style="position:sticky;left:0;background:#fff;z-index:1"><b>${esc(x)}</b></td>${cols.map(c=>cell(x,c)).join('')}<td class="n ${tot>sl?'bad':tot===sl?'good':''}"><b>${tot}</b>/${sl}</td></tr>`}).join('')}</table></div>
+<div class="card"><b>Teacher load</b><div class="secs" style="margin-top:6px">${TS().map(t=>{const l=L[t.id]||0,mx=+t.maxW||0;return `<label style="${l>mx?'border-color:var(--red);color:var(--red)':''}">${esc(code(t))} ${esc(t.name.split(' ')[0])}: <b>${l}</b>/${mx}</label>`}).join('')}</div></div>`}
+function lgFill(){let n=0;const L=lgLoad();S.secs.forEach(sec=>subjList().forEach(sb=>{const need=lgNeed(sec,sb.n);if(!need)return;const g=lgLines(sec,sb.n).reduce((t,a)=>t+(+a.pw||0),0);const rest=need-g;if(rest<=0)return;
+ const C=lgCands(sec,sb.n).filter(c=>c.same||c.sub2).filter(c=>(L[c.t.id]||0)+rest<=(+c.t.maxW||0));if(!C.length)return;const t=C[0].t;
+ S.assigns.push({id:uid(),tid:t.id,secs:[sec],sub:sb.n,pw:rest,md:1});L[t.id]=(L[t.id]||0)+rest;n++}));clearRoutine();save();render();
+ msg(n?`${n}টা ঘরে টিচার বসানো হলো (যাঁরা আগে থেকে এই বিষয় পড়ান তাঁদের মধ্যে থেকে)`:'নিজে থেকে দেওয়ার মতো টিচার পাওয়া গেল না — ঘরে চাপ দিয়ে টিচার বাছুন')}
 
 /* ---------- 2C. TEACHER ORDER (seniority) ---------- */
 function vOrder(){if(!S.teachers.length)return `<h2>Teacher Order</h2><p class="card">আগে Teachers পাতায় টিচার যোগ করুন।</p>`;
@@ -860,12 +892,12 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const LOCKP=new Set(['grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
 const ALLOW=new Set(['vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
@@ -907,6 +939,11 @@ const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
 if(id==='fixgo'){runFix();return}
+if(b.dataset.lgl){view.lgl=b.dataset.lgl;render();return}
+if(b.dataset.lgo){view.lg=view.lg===b.dataset.lgo?'':b.dataset.lgo;render();return}
+if(id==='lgclose'){view.lg='';render();return}
+if(b.dataset.lgx){S.assigns=S.assigns.filter(a=>a.id!==b.dataset.lgx);clearRoutine();save();render();return}
+if(id==='lgfill'){lgFill();return}
 if(id==='adist'){autoDistribute();render();return}
 if(id==='ause'&&autoProp){autoUse();return}
 if(id==='ancopybtn'){const to=document.getElementById('ancopy').value,src=S.need[autoNeedSec()]||{};const tg=to==='__cls'?S.secs.filter(x=>x.split('-')[0]===autoNeedSec().split('-')[0]&&x!==autoNeedSec()):[to];tg.forEach(x=>S.need[x]={...src});autoProp=null;save();render();msg('Copied to '+tg.join(', '));return}
@@ -1022,6 +1059,10 @@ if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];
 if(false){}
 if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
+if(el.dataset.lgn){const [sec,sub]=el.dataset.lgn.split('|');S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);
+ if(v){const others=subjList().map(x=>x.n).filter(k=>k!==sub).reduce((t,k)=>t+lgNeed(sec,k),0);if(others+v>secSlots(sec)){msg(`${sec}: সপ্তাহে ${secSlots(sec)}টা পিরিয়ড — আর ${Math.max(0,secSlots(sec)-others)}টা দেওয়া যাবে`);el.value=S.need[sec][sub]||'';return}S.need[sec][sub]=v}else delete S.need[sec][sub];save();render();return}
+if(el.id==='lgadd'&&el.value){const [sec,sub]=view.lg.split('|');const n=lgNeed(sec,sub),g=lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0);S.assigns.push({id:uid(),tid:el.value,secs:[sec],sub,pw:Math.max(1,n-g),md:1});clearRoutine();save();render();return}
+if(el.dataset.lgp){const a=A(el.dataset.lgp);if(a){a.pw=Math.max(1,Math.round(+el.value)||1);delete a.auto}clearRoutine();save();render();return}
 if(el.dataset.stt){const sec=autoNeedSec();S.secTeach=S.secTeach||{};const st=S.secTeach[sec]=S.secTeach[sec]||{};if(el.checked)st[el.dataset.stt]=st[el.dataset.stt]||[];else delete st[el.dataset.stt];autoProp=null;save();render();return}
 if(el.dataset.sts){const [tid,sub]=el.dataset.sts.split('|');const sec=autoNeedSec();const st=S.secTeach[sec];const L=new Set(st[tid]||[]);el.checked?L.add(sub):L.delete(sub);st[tid]=[...L];autoProp=null;save();render();return}
 if(el.dataset.stn){const sec=autoNeedSec();S.secTeachN=S.secTeachN||{};const m=S.secTeachN[sec]=S.secTeachN[sec]||{};const v=Math.round(+el.value);if(v>0)m[el.dataset.stn]=v;else delete m[el.dataset.stn];autoProp=null;save();return}
