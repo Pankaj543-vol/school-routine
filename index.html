@@ -102,7 +102,7 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Class Summary'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
+const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
 const TGRP={csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
@@ -172,19 +172,18 @@ function vSubjList(){const L=subjList();return `<h2>Subject List</h2><p class="h
 ${L.map((x,i)=>`<tr><td><input data-sln="${i}" value="${esc(x.n)}" style="min-width:140px"></td>${CLS.map(c=>`<td style="text-align:center"><input type="checkbox" data-slc="${i}|${c}" ${x.c.includes(c)?'checked':''} style="min-height:0;width:20px;height:20px"></td>`).join('')}<td style="text-align:center"><input type="checkbox" data-sldb="${i}" ${x.dbl?'checked':''} style="min-height:0;width:20px;height:20px"></td><td><button class="dan" data-sld="${i}" style="min-height:36px;padding:2px 8px">✕</button></td></tr>`).join('')}
 </table></div><div class="row" style="margin-top:10px"><input id="slnew" placeholder="New subject, e.g. Music"><button class="pri" id="sladd">Add subject</button></div>`}
 
-/* ---------- CLASS SUMMARY: per class, which teacher has how many periods ---------- */
-function vCSum(){const sel=view.cs||'all';const list=sel==='all'?S.secs:[sel];const has=S.units.length>0;
- const placed={};S.units.forEach(u=>{const a=A(u.a);if(!a)return;a.secs.forEach(x=>{const k=x+'|'+a.id;placed[k]=(placed[k]||0)+1})});
- return `<h2>Class Summary</h2><p class="hint">প্রতিটা ক্লাসে কোন টিচার কোন বিষয়ে সপ্তাহে কটা পিরিয়ড পেয়েছেন। <b>Given</b> = Easy Entry-তে দেওয়া, <b>In routine</b> = রুটিনে বসেছে।</p>
-<div class="row"><select id="vcs"><option value="all">All classes</option>${S.secs.map(x=>`<option ${sel===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
-${list.map(x=>{const rows=S.assigns.filter(a=>a.secs.includes(x)).map(a=>({a,t:T(a.tid),g:pwP(a),r:placed[x+'|'+a.id]||0}));
- rows.sort((p,q)=>TS().indexOf(p.t)-TS().indexOf(q.t)||p.a.sub.localeCompare(q.a.sub));
- const gs=new Set();let given=0;rows.forEach(r=>{if(r.a.grp){if(gs.has(r.a.grp))return;gs.add(r.a.grp)}given+=r.g});
- const filled=has?new Set(S.units.filter(u=>A(u.a)?.secs.includes(x)).map(u=>u.d+'|'+u.p)).size:0,tot=secSlots(x);
- const nT=new Set(rows.map(r=>r.a.tid)).size;
- return `<div class="er"><div class="row" style="justify-content:space-between"><b style="font-size:19px">${esc(x)}</b><span class="hint" style="margin:0">${nT} teachers · ${tot} periods/week · given ${given}${has?` · in routine ${filled} · <span class="${tot-filled?'bad':'good'}">${tot-filled} empty</span>`:''}</span></div>
-<div class="scroll"><table style="margin-top:6px"><tr><th>Teacher</th><th>Subject</th><th class="n">Given</th>${has?'<th class="n">In routine</th>':''}</tr>
-${rows.map(r=>`<tr><td>${esc(r.t?.name||'?')}</td><td>${esc(r.a.sub)}${r.a.secs.length>1?` <span class="hint" style="margin:0">(with ${esc(r.a.secs.filter(y=>y!==x).join(', '))})</span>`:''}${r.a.grp?' <span class="hint" style="margin:0">(choice)</span>':''}${isDbl(r.a)?' <span class="hint" style="margin:0">(×2)</span>':''}</td><td class="n">${r.g}</td>${has?`<td class="n ${r.r<r.g?'bad':''}">${r.r}</td>`:''}</tr>`).join('')||`<tr><td colspan="4">No classes given yet.</td></tr>`}
+/* ---------- TEACHER CLASS LIST: each teacher, which class, how many periods ---------- */
+function vCSum(){const sel=view.cs||'all';const list=sel==='all'?TS():TS().filter(t=>t.id===sel);const has=S.units.length>0;
+ const placed={};S.units.forEach(u=>{placed[u.a]=(placed[u.a]||0)+1});
+ const ord=k=>{const c=k.split('+')[0];return S.secs.indexOf(c)};
+ return `<h2>Teacher Class List</h2><p class="hint">প্রতিটা টিচার কোন ক্লাসে কোন বিষয়ে সপ্তাহে কটা পিরিয়ড পেয়েছেন। <b>Given</b> = Easy Entry-তে দেওয়া${has?', <b>In routine</b> = রুটিনে বসেছে':''}।</p>
+<div class="row"><select id="vcs"><option value="all">All teachers</option>${TS().map(t=>`<option value="${t.id}" ${sel===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+${list.map(t=>{const rows=S.assigns.filter(a=>a.tid===t.id).sort((p,q)=>ord(p.secs.join('+'))-ord(q.secs.join('+'))||p.sub.localeCompare(q.sub));
+ const g=rows.reduce((n,a)=>n+pwP(a),0),r=rows.reduce((n,a)=>n+(placed[a.id]||0),0);
+ return `<div class="er"><div class="row" style="justify-content:space-between"><b style="font-size:19px">${esc(t.name)}</b><span class="hint" style="margin:0">${esc(t.type||'')} · ${rows.length} class lines · given <b>${g}</b>${has?` · in routine <b class="${r<g?'bad':'good'}">${r}</b>`:''} · max ${t.maxW}</span></div>
+<div class="scroll"><table style="margin-top:6px"><tr><th>Class</th><th>Subject</th><th class="n">Given</th>${has?'<th class="n">In routine</th>':''}</tr>
+${rows.map(a=>`<tr><td><b>${esc(a.secs.length>1?keyName(a.secs.join('+')):a.secs[0])}</b></td><td>${esc(a.sub)}${a.grp?' <span class="hint" style="margin:0">(choice)</span>':''}${isDbl(a)?' <span class="hint" style="margin:0">(×2)</span>':''}</td><td class="n">${pwP(a)}</td>${has?`<td class="n ${(placed[a.id]||0)<pwP(a)?'bad':''}">${placed[a.id]||0}</td>`:''}</tr>`).join('')||`<tr><td colspan="4">No classes given yet.</td></tr>`}
+${rows.length?`<tr><td colspan="2"><b>Total</b></td><td class="n"><b>${g}</b></td>${has?`<td class="n"><b>${r}</b></td>`:''}</tr>`:''}
 </table></div></div>`}).join('')}`}
 
 /* ---------- FIX SUGGESTIONS: what to change so the routine is complete ---------- */
