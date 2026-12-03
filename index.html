@@ -276,7 +276,7 @@ function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(
  D.forEach(d=>d.opts=TS().filter(t=>canT(t,d.sub,d.sec)).map(t=>t.id));
  D.sort((a,b)=>a.opts.length-b.opts.length||b.n-a.n);
  D.forEach(d=>{let best=null,bv=1e9;d.opts.forEach(id=>{const t=T(id),l=load[id]||0;if(l+d.n>(+t.maxW||0))return;
-   const mw=num(t.minW)||0;let v=l/(+t.maxW||1)*100;if(l<mw)v-=50;if(S.assigns.some(a=>a.tid===id&&a.secs.includes(d.sec))||D.some(e=>e!==d&&e.tid===id&&e.sec===d.sec))v-=8;if(v<bv){bv=v;best=id}});
+   const mw=num(t.minW)||0;let v=l/(+t.maxW||1)*100;if(l<mw)v-=50;if(S.assigns.some(a=>a.tid===id&&a.secs.includes(d.sec))||D.some(e=>e!==d&&e.tid===id&&e.sec===d.sec))v-=15;if((t.prefSecs||[]).includes(d.sec))v-=40;if(v<bv){bv=v;best=id}});
   d.tid=best;if(best)load[best]=(load[best]||0)+d.n});
  D.sort((a,b)=>S.secs.indexOf(a.sec)-S.secs.indexOf(b.sec)||a.sub.localeCompare(b.sub));autoProp=D}
 function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{};const nd=S.need[sec]||{};const subs=subjFor(sec);
@@ -290,6 +290,7 @@ function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{}
 <div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div></div>
 <div class="card"><b style="font-size:17px">2. Who can teach what</b>
 ${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+<div style="margin:8px 0;padding:8px;background:var(--g1l);border-radius:8px"><b>Preferred section(s)</b> <span class="hint" style="margin:0">— এই সেকশনে যত বেশি সম্ভব ক্লাস এঁকে দেওয়া হবে</span><div class="secs" style="margin-top:4px">${S.secs.map(x=>`<label><input type="checkbox" data-psec="${esc(x)}" ${(t.prefSecs||[]).includes(x)?'checked':''}> ${esc(x)}</label>`).join('')}</div></div>
 ${Object.keys(t.can||{}).map(sb=>{const allowed=(subjList().find(x=>x.n===sb)||{c:CLS}).c;return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><b>${esc(sb)}</b><button class="dan" data-cdel="${esc(sb)}" style="min-height:32px;padding:2px 8px">✕</button></div>
 <div class="secs">${BANDS.map(([lab,cs])=>{const ok=cs.filter(c=>allowed.includes(c));if(!ok.length)return '';return `<label style="font-size:15px;padding:6px 10px"><input type="checkbox" data-cband="${esc(sb)}|${lab}" ${ok.every(c=>t.can[sb].includes(c))?'checked':''}> ${lab}</label>`}).join('')}</div></div>`}).join('')||'<p class="hint">এখনও কিছু নেই — নিচে বিষয় যোগ করুন।</p>'}
 <div class="row" style="margin-top:8px"><select id="cnew"><option value="">+ add a subject</option>${subjList().filter(x=>!(t.can||{})[x.n]).map(x=>`<option>${esc(x.n)}</option>`).join('')}</select></div>`:'<p class="hint">আগে Teachers পাতায় টিচার যোগ করুন।</p>'}</div>
@@ -1002,6 +1003,7 @@ if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
 if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
 if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
+if(el.dataset.psec){const t=T(view.at);const L=new Set(t.prefSecs||[]);el.checked?L.add(el.dataset.psec):L.delete(el.dataset.psec);t.prefSecs=[...L];autoProp=null;save();return}
 if(el.dataset.cband){const [sb,lab]=el.dataset.cband.split('|');const t=T(view.at);const cs=(BANDS.find(b=>b[0]===lab)||[0,[]])[1];const L=new Set(t.can[sb]||[]);cs.forEach(c=>el.checked?L.add(c):L.delete(c));t.can[sb]=[...L];autoProp=null;save();return}
 if(el.dataset.ccls){const [sb,c]=el.dataset.ccls.split('|');const t=T(view.at);const L=new Set(t.can[sb]||[]);el.checked?L.add(c):L.delete(c);t.can[sb]=[...L];autoProp=null;save();return}
 if(el.dataset.ap!==undefined){autoProp[+el.dataset.ap].tid=el.value||null;render();return}
