@@ -282,7 +282,16 @@ function autoDistribute(){const D=autoDemands();const load={};S.assigns.forEach(
  D.forEach(d=>{if(d.fix)return;let best=null,bv=1e9;d.opts.forEach(id=>{const t=T(id),l=load[id]||0;if(l+d.n>(+t.maxW||0))return;
    const mw=num(t.minW)||0;let v=l/(+t.maxW||1)*100;if(l<mw)v-=50;if(S.assigns.some(a=>a.tid===id&&a.secs.includes(d.sec))||D.some(e=>e!==d&&e.tid===id&&e.sec===d.sec))v-=15;if((t.prefSecs||[]).includes(d.sec))v-=40;if(v<bv){bv=v;best=id}});
   d.tid=best;if(best)load[best]=(load[best]||0)+d.n});
- D.sort((a,b)=>S.secs.indexOf(a.sec)-S.secs.indexOf(b.sec)||a.sub.localeCompare(b.sub));autoProp=D}
+ // split among the teachers ticked for this subject in this class (2 or 3 people)
+ const out=[];D.forEach(d=>{const st=(S.secTeach||{})[d.sec]||{};const who=d.fix?[]:TS().filter(t=>(st[t.id]||[]).includes(d.sub)).map(t=>t.id);
+  if(who.length<2){out.push(d);return}
+  if(d.tid)load[d.tid]-=d.n;const NN=((S.secTeachN||{})[d.sec]||{});let rest=d.n;const pieces={};
+  who.forEach(id=>{const v=num(NN[id+'|'+d.sub]);if(v!==null&&v>0){const g=Math.min(v,rest);pieces[id]=g;rest-=g}});
+  const free=who.filter(id=>pieces[id]===undefined);const pool=free.length?free:who;
+  if(rest>0){const base=Math.floor(rest/pool.length);pool.forEach(id=>pieces[id]=(pieces[id]||0)+base);rest-=base*pool.length;
+   pool.slice().sort((a,b)=>(load[a]||0)/(+T(a).maxW||1)-(load[b]||0)/(+T(b).maxW||1)).slice(0,rest).forEach(id=>pieces[id]++);rest=0}
+  who.forEach(id=>{if(pieces[id]>0){load[id]=(load[id]||0)+pieces[id];out.push({sec:d.sec,sub:d.sub,n:pieces[id],tid:id,opts:d.opts,split:1})}})});
+ out.sort((a,b)=>S.secs.indexOf(a.sec)-S.secs.indexOf(b.sec)||a.sub.localeCompare(b.sub));autoProp=out}
 function vAuto(){const sec=autoNeedSec(),cls=sec.split('-')[0];S.need=S.need||{};const nd=S.need[sec]||{};const subs=subjFor(sec);
  const tot=Object.values(nd).reduce((t,v)=>t+(+v||0),0),slots=secSlots(sec);
  if(!T(view.at))view.at=TS()[0]?.id;const t=T(view.at);
@@ -297,9 +306,9 @@ ${nd[n]?`<select data-ntid="${esc(n)}" style="width:100%;min-height:32px;margin-
 ${who?`<div style="font-size:13px;color:var(--g2);margin-top:2px">→ ${esc(who)}</div>`:''}`:''}</div>`}).join('')}</div>
 <div class="row" style="margin-top:10px"><span>Copy these numbers to</span><select id="ancopy">${S.secs.filter(x=>x!==sec).map(x=>`<option>${esc(x)}</option>`).join('')}<option value="__cls">all ${esc(cls)} sections</option></select><button id="ancopybtn">Copy</button></div>
 ${(()=>{const st=(S.secTeach||{})[sec]||{};const needSubs=subs.filter(n=>nd[n]);const chosen=TS().filter(x=>st[x.id]);
- return `<div style="margin-top:14px;padding:10px;border:2px solid var(--g1);border-radius:10px;background:var(--g1l)"><b style="font-size:16px">Teachers who teach in ${esc(sec)}</b><span class="hint" style="margin:0"> — যাঁরা এই ক্লাসে পড়ান তাঁদের টিক দিন, তারপর প্রত্যেকের নিচে কোন কোন বিষয় পড়াতে পারেন টিক দিন</span>
+ return `<div style="margin-top:14px;padding:10px;border:2px solid var(--g1);border-radius:10px;background:var(--g1l)"><b style="font-size:16px">Teachers who teach in ${esc(sec)}</b><span class="hint" style="margin:0"> — যাঁরা এই ক্লাসে পড়ান তাঁদের টিক দিন, তারপর প্রত্যেকের নিচে কোন কোন বিষয় পড়ান টিক দিন। একই বিষয়ে ২–৩ জনকে টিক দিলে ক্লাস ভাগ হয়ে যাবে (পাশের ঘরে নিজে সংখ্যা লেখা যায়, যেমন 3 আর 2)।</span>
 <div class="secs" style="margin-top:6px">${TS().map(x=>`<label style="font-size:14px;padding:5px 8px;${st[x.id]?'background:#fff;border-color:var(--g1)':''}"><input type="checkbox" data-stt="${x.id}" ${st[x.id]?'checked':''}> ${esc(x.name)}</label>`).join('')}</div>
-${chosen.length?`<div style="margin-top:8px">${chosen.map(x=>`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0"><b>${esc(x.name)}</b> <span class="hint" style="margin:0">can teach:</span><div class="secs" style="margin-top:4px">${(needSubs.length?needSubs:subs).map(n=>`<label><input type="checkbox" data-sts="${x.id}|${esc(n)}" ${(st[x.id]||[]).includes(n)?'checked':''}> ${esc(n)}</label>`).join('')}</div></div>`).join('')}</div>`:'<p class="hint" style="margin:6px 0 0">কাউকে টিক না দিলে নিচের “Who can teach what” (স্তর অনুযায়ী) থেকে নেওয়া হবে।</p>'}</div>`})()}</div>
+${chosen.length?`<div style="margin-top:8px">${chosen.map(x=>`<div style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0"><b>${esc(x.name)}</b> <span class="hint" style="margin:0">can teach:</span><div class="secs" style="margin-top:4px">${(needSubs.length?needSubs:subs).map(n=>`<label><input type="checkbox" data-sts="${x.id}|${esc(n)}" ${(st[x.id]||[]).includes(n)?'checked':''}> ${esc(n)}${(st[x.id]||[]).includes(n)&&TS().filter(y=>(st[y.id]||[]).includes(n)).length>1?` <input type="number" min="1" data-stn="${x.id}|${esc(n)}" value="${(((S.secTeachN||{})[sec]||{})[x.id+'|'+n])||''}" placeholder="auto" title="how many of this subject" style="width:58px;min-height:28px;padding:1px 4px;font-size:13px">`:''}</label>`).join('')}</div></div>`).join('')}</div>`:'<p class="hint" style="margin:6px 0 0">একটা বিষয়ে ২–৩ জনকে টিক দিলে ক্লাসগুলো তাঁদের মধ্যে ভাগ হবে; পাশের ঘরে সংখ্যা লিখলে সেটাই, ফাঁকা রাখলে সমান ভাগ। কাউকে টিক না দিলে নিচের “Who can teach what” (স্তর অনুযায়ী) থেকে নেওয়া হবে।</p>'}</div>`})()}</div>
 <div class="card"><b style="font-size:17px">2. Who can teach what</b> <span class="hint" style="margin:0">(ঐচ্ছিক — উপরে কোনো ক্লাসে টিচার না বাছলে তখন এটা কাজে লাগে)</span>
 ${t?`<div class="row" style="margin-top:8px"><select id="atsel">${TS().map(x=>`<option value="${x.id}" ${x.id===t.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
 <div style="margin:8px 0;padding:8px;background:var(--g1l);border-radius:8px"><b>Preferred section(s)</b> <span class="hint" style="margin:0">— এই সেকশনে যত বেশি সম্ভব ক্লাস এঁকে দেওয়া হবে</span><div class="secs" style="margin-top:4px">${S.secs.map(x=>`<label><input type="checkbox" data-psec="${esc(x)}" ${(t.prefSecs||[]).includes(x)?'checked':''}> ${esc(x)}</label>`).join('')}</div></div>
@@ -1014,7 +1023,8 @@ if(false){}
 if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
 if(el.dataset.stt){const sec=autoNeedSec();S.secTeach=S.secTeach||{};const st=S.secTeach[sec]=S.secTeach[sec]||{};if(el.checked)st[el.dataset.stt]=st[el.dataset.stt]||[];else delete st[el.dataset.stt];autoProp=null;save();render();return}
-if(el.dataset.sts){const [tid,sub]=el.dataset.sts.split('|');const sec=autoNeedSec();const st=S.secTeach[sec];const L=new Set(st[tid]||[]);el.checked?L.add(sub):L.delete(sub);st[tid]=[...L];autoProp=null;save();return}
+if(el.dataset.sts){const [tid,sub]=el.dataset.sts.split('|');const sec=autoNeedSec();const st=S.secTeach[sec];const L=new Set(st[tid]||[]);el.checked?L.add(sub):L.delete(sub);st[tid]=[...L];autoProp=null;save();render();return}
+if(el.dataset.stn){const sec=autoNeedSec();S.secTeachN=S.secTeachN||{};const m=S.secTeachN[sec]=S.secTeachN[sec]||{};const v=Math.round(+el.value);if(v>0)m[el.dataset.stn]=v;else delete m[el.dataset.stn];autoProp=null;save();return}
 if(el.dataset.ntid){const sec=autoNeedSec();S.needT=S.needT||{};S.needT[sec]=S.needT[sec]||{};if(el.value)S.needT[sec][el.dataset.ntid]=el.value;else delete S.needT[sec][el.dataset.ntid];if(autoProp)autoDistribute();save();render();return}
 if(el.dataset.need){const sec=autoNeedSec();S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);if(v)S.need[sec][el.dataset.need]=v;else delete S.need[sec][el.dataset.need];autoProp=null;save();render();return}
 if(el.id==='cnew'&&el.value){const t=T(view.at);t.can=t.can||{};t.can[el.value]=[];autoProp=null;save();render();return}
