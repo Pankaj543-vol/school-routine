@@ -177,7 +177,7 @@ function vCSum(){const sel=view.cs||'all';const list=sel==='all'?TS():TS().filte
  const placed={};S.units.forEach(u=>{placed[u.a]=(placed[u.a]||0)+1});
  const ord=k=>{const c=k.split('+')[0];return S.secs.indexOf(c)};
  return `<h2>Teacher Class List</h2><p class="hint">প্রতিটা টিচার কোন ক্লাসে কোন বিষয়ে সপ্তাহে কটা পিরিয়ড পেয়েছেন। <b>Given</b> = Easy Entry-তে দেওয়া${has?', <b>In routine</b> = রুটিনে বসেছে':''}।</p>
-<div class="row"><select id="vcs"><option value="all">All teachers</option>${TS().map(t=>`<option value="${t.id}" ${sel===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+<div class="row"><select id="vcs"><option value="all">All teachers</option>${TS().map(t=>`<option value="${t.id}" ${sel===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button class="pri" id="tclpdf">Download PDF</button></div>
 ${list.map(t=>{const rows=S.assigns.filter(a=>a.tid===t.id).sort((p,q)=>ord(p.secs.join('+'))-ord(q.secs.join('+'))||p.sub.localeCompare(q.sub));
  const g=rows.reduce((n,a)=>n+pwP(a),0),r=rows.reduce((n,a)=>n+(placed[a.id]||0),0);
  return `<div class="er"><div class="row" style="justify-content:space-between"><b style="font-size:19px">${esc(t.name)}</b><span class="hint" style="margin:0">${esc(t.type||'')} · ${rows.length} class lines · given <b>${g}</b>${has?` · in routine <b class="${r<g?'bad':'good'}">${r}</b>`:''} · max ${t.maxW}</span></div>
@@ -185,6 +185,32 @@ ${list.map(t=>{const rows=S.assigns.filter(a=>a.tid===t.id).sort((p,q)=>ord(p.se
 ${rows.map(a=>`<tr><td><b>${esc(a.secs.length>1?keyName(a.secs.join('+')):a.secs[0])}</b></td><td>${esc(a.sub)}${a.grp?' <span class="hint" style="margin:0">(choice)</span>':''}${isDbl(a)?' <span class="hint" style="margin:0">(×2)</span>':''}</td><td class="n">${pwP(a)}</td>${has?`<td class="n ${(placed[a.id]||0)<pwP(a)?'bad':''}">${placed[a.id]||0}</td>`:''}</tr>`).join('')||`<tr><td colspan="4">No classes given yet.</td></tr>`}
 ${rows.length?`<tr><td colspan="2"><b>Total</b></td><td class="n"><b>${g}</b></td>${has?`<td class="n"><b>${r}</b></td>`:''}</tr>`:''}
 </table></div></div>`}).join('')}`}
+
+async function makeTclPdf(){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
+ const sel=view.cs||'all',list=sel==='all'?TS():TS().filter(t=>t.id===sel),has=S.units.length>0;const placed={};S.units.forEach(u=>{placed[u.a]=(placed[u.a]||0)+1});
+ const ord=k=>S.secs.indexOf(k.split('+')[0]);const doc=new J.jsPDF({unit:'mm',format:'a4'});const M=8,G=6,CW=(210-2*M-G)/2,TOP=M+10,BOT=297-M-5,RH=5.6;
+ const head=()=>{doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text((S.school||'')+'  -  Teacher Class List',M,M+5)};
+ head();let col=0,y=TOP;
+ const cw=[CW*0.30,CW*0.40,CW*0.15,CW*0.15];
+ list.forEach(t=>{const rows=S.assigns.filter(a=>a.tid===t.id).sort((p,q)=>ord(p.secs.join('+'))-ord(q.secs.join('+'))||p.sub.localeCompare(q.sub));
+  const h=7+5.5+Math.max(1,rows.length)*RH+RH+4;if(y+h>BOT){if(col===0){col=1;y=TOP}else{doc.addPage();head();col=0;y=TOP}}
+  const x0=M+col*(CW+G);const g=rows.reduce((n,a)=>n+pwP(a),0),r=rows.reduce((n,a)=>n+(placed[a.id]||0),0);
+  doc.setFillColor(34,53,111);doc.rect(x0,y,CW,7,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(10.5);
+  let nm=t.name;doc.text(nm,x0+2,y+4.9,{maxWidth:CW*0.62});doc.setFontSize(8);doc.text(`${t.type||''} | ${g}${has?' / '+r:''}`,x0+CW-2,y+4.9,{align:'right'});doc.setTextColor(0);y+=7;
+  doc.setFillColor(230,236,255);doc.rect(x0,y,CW,5.5,'F');doc.setFontSize(8.5);let cx=x0;['Class','Subject','Given',has?'Routine':''].forEach((hd,i)=>{doc.text(hd,i>1?cx+cw[i]-1.5:cx+1.5,y+3.9,i>1?{align:'right'}:{});cx+=cw[i]});y+=5.5;
+  doc.setDrawColor(150);doc.setLineWidth(0.2);
+  (rows.length?rows:[null]).forEach(a=>{let cx=x0;doc.setFont('helvetica','bold');doc.setFontSize(9.5);
+   if(!a){doc.setFont('helvetica','normal');doc.text('No classes given',cx+1.5,y+4);y+=RH;return}
+   const cls=a.secs.length>1?a.secs.join('+'):a.secs[0];const sub=a.sub+(a.grp?' (choice)':'')+(isDbl(a)?' (x2)':'');
+   const fitT=(tx,w,f)=>{doc.setFontSize(f);while(f>6&&doc.getTextWidth(tx)>w){f-=0.3;doc.setFontSize(f)}};
+   fitT(cls,cw[0]-2,9.5);doc.text(cls,cx+1.5,y+4);cx+=cw[0];doc.setFont('helvetica','normal');fitT(sub,cw[1]-2,9.5);doc.text(sub,cx+1.5,y+4);cx+=cw[1];
+   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(String(pwP(a)),cx+cw[2]-1.5,y+4,{align:'right'});cx+=cw[2];
+   if(has){const pv=placed[a.id]||0;doc.text(String(pv)+(pv<pwP(a)?' !':''),cx+cw[3]-1.5,y+4,{align:'right'})}
+   doc.line(x0,y+RH,x0+CW,y+RH);y+=RH});
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Total',x0+1.5,y+4);doc.text(String(g),x0+cw[0]+cw[1]+cw[2]-1.5,y+4,{align:'right'});if(has)doc.text(String(r),x0+CW-1.5,y+4,{align:'right'});
+  y+=RH;doc.setDrawColor(0);doc.setLineWidth(0.5);doc.rect(x0,y-(rows.length?rows.length:1)*RH-RH-5.5-7,CW,(rows.length?rows.length:1)*RH+RH+5.5+7);y+=4});
+ const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(60);doc.text(`Given = periods given${has?'  |  Routine = placed in routine (! = fewer)':''}     Page ${i} of ${n}`,105,294,{align:'center'})}
+ await saveFile('Teacher-Class-List.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- FIX SUGGESTIONS: what to change so the routine is complete ---------- */
 let fixRes=null,fixBusy='';
@@ -822,6 +848,7 @@ const id=b.id;
 if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!S.secs.includes(v)){S.secs.push(v);clearRoutine();save();render()}return}
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
 if(id==='fixgo'){runFix();return}
+if(id==='tclpdf'){msg('Making PDF…');makeTclPdf();return}
 if(id==='fixcall'){doApply(fixCount().filter(x=>x.ch).map(x=>x.ch));return}
 if(id==='fixall'&&fixRes&&fixRes.plan){doApply(fixRes.plan.map(c=>c.ch));return}
 if(b.dataset.fixa!==undefined){const c=fixRes&&fixRes.list[+b.dataset.fixa];if(c)doApply(c.ch);return}
@@ -929,6 +956,7 @@ if(el.matches('[data-ezs],[data-ezp],[data-ezm]')){ezSave(el.closest('.ezr'));re
 if(el.dataset.sldb!==undefined){subjList()[+el.dataset.sldb].dbl=el.checked;clearRoutine();save();return}
 if(el.dataset.sln!==undefined){const v=el.value.trim();if(v)subjList()[+el.dataset.sln].n=v;save();return}
 if(el.dataset.slc){const [i,c]=el.dataset.slc.split('|');const x=subjList()[+i];x.c=el.checked?[...new Set([...x.c,c])]:x.c.filter(y=>y!==c);save();return}
+if(false){}
 if(el.id==='vcs'){view.cs=el.value;render();return}
 if(el.id==='vez'){view.ez=el.value;render();return}
 if(el.dataset.tpt){if(!tpSel)tpSel=new Set();el.checked?tpSel.add(el.dataset.tpt):tpSel.delete(el.dataset.tpt);render();return}
