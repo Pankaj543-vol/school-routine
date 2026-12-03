@@ -389,16 +389,17 @@ async function makeSummaryPdf(){let J;try{J=await loadPDF()}catch(e){return msg(
 /* ---------- MASTER PDF: A4 per day, or whole week on A3 ---------- */
 function vMPdf(){return `<h2>Master PDF</h2><p class="hint">পুরো স্কুলের রুটিন। ঘরে বিষয় আর টিচারের ছোট নাম (Code); নিচে Code-এর তালিকা।</p>${noRoutine()}
 <div class="card"><b>Whole week on one A3 page</b><p class="hint">স্টাফরুমে টাঙানোর জন্য। A3 প্রিন্টার (ফটোকপির দোকান) লাগবে।</p><button class="pri" id="mpa3" ${S.units.length?'':'disabled'}>Download A3 (whole week)</button></div>
+<div class="card"><b>Whole week on one A4 page (for checking)</b><p class="hint">ঠিক-ভুল মিলিয়ে দেখার জন্য পুরো সপ্তাহ এক A4 পাতায় (খাড়া)। লেখা ছোট, তবে মোটা আর কালো।</p><button class="pri" id="mpa4w" ${S.units.length?'':'disabled'}>Download A4 (whole week)</button></div>
 <div class="card"><b>One A4 page per day (landscape)</b><p class="hint">স্কুলের সাধারণ প্রিন্টারে ছাপা যাবে। সোম–শনি ৬ পাতা, লেখা বড়।</p><button class="pri" id="mpa4" ${S.units.length?'':'disabled'}>Download A4 (day by day)</button></div>`}
 async function makeMasterPdf(kind){let J;try{J=await loadPDF()}catch(e){return msg(e.message)}
- const o=occ(),TF=+S.tiffin||0,M=8;const doc=new J.jsPDF({unit:'mm',format:kind==='a3'?'a3':'a4',orientation:'landscape'});
+ const o=occ(),TF=+S.tiffin||0,M=8;const wk=kind==='a3'||kind==='a4w';const doc=new J.jsPDF({unit:'mm',format:kind==='a3'?'a3':'a4',orientation:kind==='a4w'?'portrait':'landscape'});
  const PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),W=PW-2*M;
  const fit=(txt,max,size)=>{let f=size;doc.setFontSize(f);while(f>4.5&&doc.getTextWidth(txt)>max){f-=0.3;doc.setFontSize(f)}return f};
  const cell=(si,di,p)=>{const i=o.sec[di+'|'+p+'|'+si];if(i===undefined)return null;const a=A(S.units[i].a);return a?{sub:cellSub(a),tc:cellCode(a)}:null};
 const legend=(y,lw)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.tid===t.id));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(0);
   const lines=doc.splitTextToSize('Teacher codes:  '+used.map(t=>code(t)+' = '+t.name).join('   |   '),lw||W);doc.text(lines,M,y)};
  const title=(t)=>{doc.setTextColor(0);doc.setFont('helvetica','bold');fit(S.school||'',W*0.6,15);doc.text(S.school||'',M,M+5);doc.setFontSize(13);doc.text(t,M+W,M+5,{align:'right'})};
- if(kind==='a3'){
+ if(wk){
   title('Master Routine - Whole Week'+(TF?'   (Tiffin after P'+TF+')':''));
   const dw=14,pw=10,cw=(W-dw-pw)/S.secs.length,ty=M+9,hh=7;const rows=[];S.days.forEach((d,di)=>{for(let p=0;p<d.p;p++)rows.push([di,p])});
   const rh=Math.min(8,(PH-M-ty-hh-26)/rows.length);
@@ -409,7 +410,7 @@ const legend=(y,lw)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.ti
    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(String(p+1),M+dw+pw/2,y+rh/2+1.2,{align:'center'});
    if(p===0){const dh=S.days[di].p*rh;doc.setFillColor(236,239,246);doc.rect(M,y,dw,dh,'F');doc.setFontSize(11);doc.text(S.days[di].n,M+dw/2,y+dh/2+1.5,{align:'center'})}
    S.secs.forEach((x,j)=>{const cx=M+dw+pw+cw*j;if(p>=secP(x,di)){doc.setFillColor(210,210,210);doc.rect(cx,y,cw,rh,'F');return}
-    const c=cell(x,di,p);if(!c)return;const tx=c.sub+' - '+c.tc;doc.setFont('helvetica','bold');fit(tx,cw-1.2,9);doc.text(tx,cx+cw/2,y+rh/2+1.2,{align:'center'})})});
+    const c=cell(x,di,p);if(!c)return;doc.setFont('helvetica','bold');doc.setTextColor(0);if(kind==='a4w'){fit(c.sub,cw-0.8,7);doc.text(c.sub,cx+cw/2,y+rh/2-0.3,{align:'center'});fit(c.tc,cw-0.8,6);doc.text(c.tc,cx+cw/2,y+rh-0.7,{align:'center'})}else{const tx=c.sub+' - '+c.tc;fit(tx,cw-1.2,9);doc.text(tx,cx+cw/2,y+rh/2+1.2,{align:'center'})}})});
   const tb=ty+hh+rows.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.25);
   rows.forEach(([di,p],r)=>{const y=ty+hh+r*rh;if(p===0){doc.setLineWidth(r?1.2:0.25);doc.line(M,y,M+W,y)}else{doc.setLineWidth(p===TF?0.9:0.25);doc.line(M+dw,y,M+W,y)}});
   doc.setLineWidth(0.25);[M+dw,M+dw+pw].forEach(x=>doc.line(x,ty,x,tb));S.secs.forEach((_,j)=>{if(j)doc.line(M+dw+pw+cw*j,ty,M+dw+pw+cw*j,tb)});
@@ -425,7 +426,7 @@ const legend=(y,lw)=>{const used=S.teachers.filter(t=>S.units.some(u=>A(u.a)?.ti
    const tb=ty+hh+S.secs.length*rh;doc.setDrawColor(0);doc.setLineWidth(0.3);S.secs.forEach((_,j)=>{if(j)doc.line(M,ty+hh+j*rh,M+W,ty+hh+j*rh)});
    doc.line(M+sw,ty,M+sw,tb);for(let p=1;p<d.p;p++){doc.setLineWidth(p===TF?1.3:0.3);doc.line(M+sw+cw*p,ty,M+sw+cw*p,tb)}
    doc.setLineWidth(0.8);doc.rect(M,ty,W,tb-ty);legend(tb+5,W*0.68);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(dateText(),M,PH-M-1);signBlock(doc,M+W,PH-M-3,50,9)})}
- await saveFile(kind==='a3'?'Master-Routine-A3.pdf':'Master-Routine-A4-daywise.pdf',doc.output('blob'),'application/pdf')}
+ await saveFile(kind==='a3'?'Master-Routine-A3.pdf':kind==='a4w'?'Master-Routine-A4-whole-week.pdf':'Master-Routine-A4-daywise.pdf',doc.output('blob'),'application/pdf')}
 
 /* ---------- 1A. SECTION PERIODS (last period per section) ---------- */
 function vSecP(){return `<h2>Section Periods</h2><p class="hint">কোন ক্লাস রোজ কত নম্বর পিরিয়ড পর্যন্ত হয়, লিখুন। ফাঁকা রাখলে স্কুলের পুরো পিরিয়ড (সোম–শুক্র ${S.days[0]?.p||7}, শনি ${S.days[5]?.p??4}) ধরা হবে। শনিবার স্কুলের পিরিয়ড কম হলে সেটাই খাটবে।</p>
@@ -774,7 +775,7 @@ if(b.dataset.sld!==undefined){subjList().splice(+b.dataset.sld,1);save();render(
 if(id==='sladd'){const v=document.getElementById('slnew').value.trim();if(v&&!subjList().some(x=>x.n.toLowerCase()===v.toLowerCase())){subjList().push({n:v,c:CLS.slice()});save();render();msg(v+' added — tick its classes')}return}
 if(b.dataset.ezdbl){const a=A(b.dataset.ezdbl);if(a){a.dbl=isDbl(a)?false:true;clearRoutine();save();render();msg(a.sub+': '+(isDbl(a)?'2 periods together':'single period'))}return}
 if(id==='tspdf'){msg('Making PDF…');makeSummaryPdf();return}
-if(id==='mpa3'||id==='mpa4'){msg('Making PDF…');makeMasterPdf(id==='mpa3'?'a3':'a4');return}
+if(id==='mpa3'||id==='mpa4'||id==='mpa4w'){msg('Making PDF…');makeMasterPdf({mpa3:'a3',mpa4:'a4',mpa4w:'a4w'}[id]);return}
 if(id==='tpall'){tpSel=new Set(S.teachers.map(t=>t.id));render();return}
 if(id==='tpnone'){tpSel=new Set();render();return}
 if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
