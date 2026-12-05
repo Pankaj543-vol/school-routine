@@ -56,6 +56,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .grid .s{font-weight:700;display:block}.grid .t{font-size:12px;color:var(--mut)}
 .grid td.sel{outline:3px solid var(--red);outline-offset:-3px}
 .grid td.emp{color:var(--mut)}
+.grid td.sok{box-shadow:inset 0 0 0 3px #2fa866}.grid td.sno{box-shadow:inset 0 0 0 3px #e0465a;opacity:.6}
 .grid td.na{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--line) 6px 7px);cursor:default}
 .bad{color:var(--red);font-weight:600}.good{color:var(--ok);font-weight:600}
 .secs{display:flex;flex-wrap:wrap;gap:4px}
@@ -85,7 +86,7 @@ button:disabled{opacity:.35;cursor:default}
 const DEF_SECS=['V-A','V-B','VI-A','VI-B','VII-A','VII-B','VIII-A','VIII-B','IX-A','IX-B','X','XI-Sci','XI-Arts','XII-Sci','XII-Arts'];
 const DEF_DAYS=[['Mon',7],['Tue',7],['Wed',7],['Thu',7],['Fri',7],['Sat',4]];
 let S=load()||{school:'Bandipur High School (H.S.)',days:DEF_DAYS.map(([n,p])=>({n,p})),tiffin:4,secs:DEF_SECS.slice(),teachers:[],assigns:[],units:[],unplaced:[]};
-let tab='setup',_t0=0,view={sec:'all',tch:'all',day:0,bt:'',es:'all'},selCell=null;
+let tab='start',_t0=0,view={sec:'all',tch:'all',day:0,bt:'',es:'all'},selCell=null;
 const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -102,8 +103,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['lock','🔒 Lock']];
-const TGRP={grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
+const TGRP={start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -337,7 +338,7 @@ function vGrid(){const lv=view.lgl||'V–VIII';const rows=lv==='All'?S.secs:S.se
   return `<td style="background:${bg};padding:3px;min-width:74px;vertical-align:top"><input type="number" min="0" data-lgn="${esc(sec)}|${esc(sub)}" value="${lgNeed(sec,sub)||''}" placeholder="—" style="width:100%;min-height:30px;padding:2px 4px;font-size:15px;text-align:center;background:transparent">
 <button data-lgo="${esc(sec)}|${esc(sub)}" style="width:100%;min-height:26px;padding:1px 3px;font-size:11px;margin-top:2px;background:#fff;border-color:${view.lg===sec+'|'+sub?'var(--g1)':'var(--line)'}">${ls.length?ls.map(a=>esc(code(T(a.tid)))+(ls.length>1?':'+a.pw:'')).join(' '):(lgNeed(sec,sub)?'+ teacher':'')}</button></td>`};
  let panel='';if(view.lg){const [sec,sub]=view.lg.split('|');const ls=lgLines(sec,sub),n=lgNeed(sec,sub),g=ls.reduce((t,a)=>t+(+a.pw||0),0);const C=lgCands(sec,sub);
-  panel=`<div class="card" style="border:2px solid var(--g1)"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(sec)} — ${esc(sub)}</b><button id="lgclose">Close</button></div>
+  panel=`<div class="card" id="lgpanel" style="border:2px solid var(--g1)"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(sec)} — ${esc(sub)}</b><button id="lgclose">Close</button></div>
 <p style="margin:4px 0">Needed <b>${n||'—'}</b> · given <b class="${g<n?'bad':'good'}">${g}</b>${g<n?` · <span class="bad">${n-g} left</span>`:''}</p>
 <p class="hint" style="margin:6px 0">যে টিচারকে যতগুলো দিতে চান, তাঁর পাশের ঘরে সংখ্যা লিখুন (একাধিক জনকে দেওয়া যায়)। ঘর খালি করলে বাদ।</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px">${(view.lgall?C:C.filter(c=>c.same||c.sub2||ls.some(a=>a.tid===c.t.id))).map(c=>{const ln=ls.find(a=>a.tid===c.t.id);return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:4px 6px;border-radius:8px;background:${ln?'#dff5e8':'transparent'};border-bottom:1px solid var(--line)">
@@ -347,9 +348,9 @@ function vGrid(){const lv=view.lgl||'V–VIII';const rows=lv==='All'?S.secs:S.se
  return `<h2>Lesson Grid</h2><p class="hint">সারিতে ক্লাস, কলামে বিষয়। ঘরে সপ্তাহে কটা লিখুন, তারপর নিচের বোতামে টিচার দিন। ক্লাসের পাশে <b>Periods in week</b> = সপ্তাহে মোট পিরিয়ড, <b>Given to teachers</b> = টিচারদের দেওয়া হয়েছে কটা (নিচে কটা বাকি)। <span style="background:#ffd9e2;padding:0 4px">গোলাপি</span> = টিচার কম/নেই · <span style="background:#dff5e8;padding:0 4px">সবুজ</span> = সম্পূর্ণ · <span style="background:#ffe7c2;padding:0 4px">কমলা</span> = বেশি দেওয়া।</p>
 <div class="row"><span>Show</span>${['V–VIII','IX–X','XI–XII','All'].map(x=>`<button data-lgl="${x}" class="${x===lv?'on':''}">${x}</button>`).join('')}<button class="pri" id="lgfill" style="margin-left:auto">Fill pink cells automatically</button></div>
 ${lgOverview()}<p class="hint">${pinks?`<span class="bad">${pinks}টা ঘরে টিচার বাকি</span>`:'<span class="good">সব ঘরে টিচার দেওয়া হয়েছে</span>'}</p>
-${panel}
-<div class="scroll"><table style="width:auto;border-collapse:collapse"><tr><th style="position:sticky;left:0;z-index:1">Class</th><th class="n" style="font-size:12px;background:#fff4d6!important">Periods<br>in week</th><th class="n" style="font-size:12px;background:#e3f7d4!important">Given to<br>teachers</th>${cols.map(c=>`<th style="font-size:12px;text-align:center;min-width:74px">${esc(c)}</th>`).join('')}<th class="n">Planned</th></tr>
-${rows.map(x=>{const tot=cols.reduce((t,c)=>t+lgNeed(x,c),0),sl=secSlots(x),gv=secUsed(x),left=sl-gv;return `<tr><td style="position:sticky;left:0;background:#fff;z-index:1"><b>${esc(x)}</b></td><td class="n" style="background:#fff9e8;font-size:17px"><b>${sl}</b></td><td class="n" style="background:${gv>sl?'#ffd9e2':gv===sl?'#dff5e8':'#f3fbef'};font-size:17px"><b>${gv}</b><br><span style="font-size:11px;color:${left>0?'var(--mut)':left<0?'var(--red)':'var(--ok)'}">${left>0?left+' left':left<0?(-left)+' too many':'full'}</span></td>${cols.map(c=>cell(x,c)).join('')}<td class="n ${tot>sl?'bad':tot===sl?'good':''}"><b>${tot}</b>/${sl}</td></tr>`}).join('')}</table></div>
+${(innerWidth<760&&!view.lgbig)?'':panel}
+${(innerWidth<760&&!view.lgbig)?lgPhone(rows,cols)+panel:`${innerWidth<760?'<div class="row"><button id="lgbig">Show one class at a time</button></div>':''}<div class="scroll"><table style="width:auto;border-collapse:collapse"><tr><th style="position:sticky;left:0;z-index:1">Class</th><th class="n" style="font-size:12px;background:#fff4d6!important">Periods<br>in week</th><th class="n" style="font-size:12px;background:#e3f7d4!important">Given to<br>teachers</th>${cols.map(c=>`<th style="font-size:12px;text-align:center;min-width:74px">${esc(c)}</th>`).join('')}<th class="n">Planned</th></tr>
+${rows.map(x=>{const tot=cols.reduce((t,c)=>t+lgNeed(x,c),0),sl=secSlots(x),gv=secUsed(x),left=sl-gv;return `<tr><td style="position:sticky;left:0;background:#fff;z-index:1"><b>${esc(x)}</b></td><td class="n" style="background:#fff9e8;font-size:17px"><b>${sl}</b></td><td class="n" style="background:${gv>sl?'#ffd9e2':gv===sl?'#dff5e8':'#f3fbef'};font-size:17px"><b>${gv}</b><br><span style="font-size:11px;color:${left>0?'var(--mut)':left<0?'var(--red)':'var(--ok)'}">${left>0?left+' left':left<0?(-left)+' too many':'full'}</span></td>${cols.map(c=>cell(x,c)).join('')}<td class="n ${tot>sl?'bad':tot===sl?'good':''}"><b>${tot}</b>/${sl}</td></tr>`}).join('')}</table></div>`}
 <div class="card"><b>Teacher load</b><div class="secs" style="margin-top:6px">${TS().map(t=>{const l=L[t.id]||0,mx=+t.maxW||0;return `<label style="${l>mx?'border-color:var(--red);color:var(--red)':''}">${esc(code(t))} ${esc(t.name.split(' ')[0])}: <b>${l}</b>/${mx}</label>`}).join('')}</div></div>`}
 function lgOverview(){const L=lgLoad();let tot=0,giv=0;const band=BANDS.map(([lab,cs])=>{let t=0,g=0;S.secs.filter(x=>cs.includes(x.split('-')[0])).forEach(x=>{t+=secSlots(x);g+=Math.min(secSlots(x),secUsed(x))});tot+=t;giv+=g;return {lab,t,g}});
  const pct=tot?Math.round(giv/tot*100):0;const bar=(g,t,h)=>`<div style="height:${h}px;background:#ffd9e2;border-radius:6px;overflow:hidden;display:flex"><div style="width:${t?Math.min(100,g/t*100):0}%;background:#2fa866"></div></div>`;
@@ -869,11 +870,13 @@ function occ(){const sec={},tch={};S.units.forEach((u,i)=>{const a=A(u.a);if(!a)
 
 /* ---------- VIEWS ---------- */
 function head(){let h='<tr><th>Day</th>';for(let p=1;p<=maxP();p++){h+=`<th>P${p}</th>`;if(p===+S.tiffin)h+='<th class="tf" title="Tiffin"></th>'}return h+'</tr>'}
+function swapMark(s,o,di,p){if(!selCell||selCell.s!==s||(selCell.d===di&&selCell.p===p))return '';
+ const i1=o.sec[selCell.d+'|'+selCell.p+'|'+s],i2=o.sec[di+'|'+p+'|'+s];if(i1===undefined&&i2===undefined)return '';const r=trySwap(i1,selCell,i2,{s,d:di,p},true);return r?` sno" title="${esc(r)}`:' sok'}
 function secGrid(s,o){let h=`<table class="grid">${head()}`;
 S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<maxP();p++){
  if(p>=secP(s,di))h+='<td class="na"></td>';else{const i=o.sec[di+'|'+p+'|'+s];const sel=selCell&&selCell.s===s&&selCell.d===di&&selCell.p===p;
- if(i===undefined)h+=`<td class="emp ${sel?'sel':''}" data-cell="${esc(s)}|${di}|${p}">—</td>`;
- else{const a=A(S.units[i].a);const other=a.secs.filter(x=>x!==s);h+=`<td class="${sel?'sel':''}" style="background:${subCol(cellSub(a))}" data-cell="${esc(s)}|${di}|${p}"><span class="s">${esc(cellSub(a))}</span><span class="t">${esc(cellCode(a))}${other.length?' +'+esc(other.join('+')):''}</span></td>`}}
+ const sm=swapMark(s,o,di,p);if(i===undefined)h+=`<td class="emp ${sel?'sel':''}${sm}" data-cell="${esc(s)}|${di}|${p}">—</td>`;
+ else{const a=A(S.units[i].a);const other=a.secs.filter(x=>x!==s);h+=`<td class="${sel?'sel':''}${sm}" style="background:${subCol(cellSub(a))}" data-cell="${esc(s)}|${di}|${p}"><span class="s">${esc(cellSub(a))}</span><span class="t">${esc(cellCode(a))}${other.length?' +'+esc(other.join('+')):''}</span></td>`}}
  if(p+1===+S.tiffin)h+='<td class="tf"></td>'}h+='</tr>'});return h+'</table>'}
 function tchGrid(t,o){let h=`<table class="grid">${head()}`;let c=0;
 S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<maxP();p++){
@@ -883,7 +886,7 @@ S.days.forEach((d,di)=>{h+=`<tr><td class="dh">${esc(d.n)}</td>`;for(let p=0;p<m
 function noRoutine(){return S.units.length?'':'<p class="card">এখনও রুটিন বানানো হয়নি। "4. Make Routine" পাতায় যান।</p>'}
 function vClass(){const o=occ();const list=view.sec==='all'?S.secs:[view.sec];
 return `<h2>Class-wise routine</h2>${noRoutine()}<div class="row np"><select id="vsec"><option value="all">All sections</option>${S.secs.map(s=>`<option ${view.sec===s?'selected':''}>${esc(s)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
-<p class="hint np">বদলাতে: একটা ঘরে টাচ করুন, তারপর একই সেকশনের আরেকটা ঘরে টাচ করুন — দুটো অদলবদল হবে। টিচার বা সেকশনে clash হলে বদলাবে না।</p>
+<p class="hint np">বদলাতে: একটা ঘরে টাচ করুন — তখন <b style="color:#2fa866">সবুজ দাগ</b> = এর সঙ্গে বদলানো যাবে, <b style="color:#e0465a">লাল দাগ</b> = যাবে না (লাল ঘরে টাচ করলে কারণ দেখাবে)। তারপর সবুজ ঘরে টাচ করুন। আবার একই ঘরে টাচ করলে বাছাই বাতিল।</p>
 ${list.map(s=>`<div class="pg"><h3>${esc(S.school)} — Class ${esc(s)}</h3><div class="scroll">${secGrid(s,o)}</div></div>`).join('')}`}
 function vTeacher(){const o=occ();const list=view.tch==='all'?TS():S.teachers.filter(t=>t.id===view.tch);
 return `<h2>Teacher-wise routine</h2>${noRoutine()}<div class="row np"><select id="vtch"><option value="all">All teachers</option>${TS().map(t=>`<option value="${t.id}" ${view.tch===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button id="prt">Print / PDF</button></div>
@@ -908,14 +911,70 @@ function vBackup(){return `<h2>Backup / Export</h2>
 <div class="row"><button id="cpx">Copy routine table</button><button id="dlx">Download CSV</button></div></div>
 <div class="card"><b>Start fresh</b><div class="row"><button class="dan" id="wipe">Delete everything</button></div></div>`}
 
+
+/* ---------- LESSON GRID: phone view, one class at a time ---------- */
+function lgPhone(rows,cols){if(!rows.length)return '';const n=rows.length;const i=((view.lgi||0)%n+n)%n;view.lgi=i;const x=rows[i];
+ const sl=secSlots(x),gv=secUsed(x),left=sl-gv;const subs=cols.filter(c=>subjFor(x).includes(c)||lgLines(x,c).length);
+ return `<div class="card" style="padding:10px;border:2px solid var(--g1)">
+<div style="display:grid;grid-template-columns:56px 1fr 56px;align-items:center;gap:6px"><button data-lgstep="-1" style="font-size:20px">◀</button>
+<div style="text-align:center"><b style="font-size:21px">${esc(x)}</b><br><span style="font-size:14px">given <b>${gv}</b> / ${sl} · <span class="${left>0?'bad':left<0?'bad':'good'}">${left>0?left+' left':left<0?(-left)+' too many':'full'}</span></span><br><span class="hint" style="margin:0">${i+1} of ${n}</span></div>
+<button data-lgstep="1" style="font-size:20px">▶</button></div>
+<div style="height:8px;background:#ffd9e2;border-radius:5px;overflow:hidden;margin:8px 0"><div style="height:100%;width:${sl?Math.min(100,gv/sl*100):0}%;background:#2fa866"></div></div>
+${subs.map(c=>{const st=lgState(x,c),ls=lgLines(x,c),bg=st==='pink'?'#ffd9e2':st==='ok'?'#dff5e8':st==='over'?'#ffe7c2':'#fff';
+ return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 62px minmax(0,1.1fr);gap:6px;align-items:center;padding:6px;margin:4px 0;border-radius:8px;background:${bg};border:1px solid var(--line)">
+<b style="font-size:15px">${esc(c)}</b><input type="number" min="0" data-lgn="${esc(x)}|${esc(c)}" value="${lgNeed(x,c)||''}" placeholder="—" style="min-height:40px;font-size:17px;text-align:center;padding:2px">
+<button data-lgo="${esc(x)}|${esc(c)}" style="min-height:40px;font-size:13px;padding:2px 4px;background:#fff;${st==='pink'?'color:var(--red);border-color:var(--red)':''}">${ls.length?ls.map(a=>esc(code(T(a.tid)))+(ls.length>1?':'+a.pw:'')).join(' '):(lgNeed(x,c)?'empty · tap':'+ teacher')}</button></div>`}).join('')||'<p class="hint">এই ক্লাসের কোনো বিষয় নেই — 1B. Subject List দেখুন।</p>'}
+<p class="hint" style="margin:6px 0 0">মাঝের ঘরে সপ্তাহে কটা, ডানের বোতামে টিচার। ◀ ▶ = আগের / পরের ক্লাস।</p></div>
+<div class="row"><button id="lgbig">Show big grid (all classes)</button></div>`}
+
+/* ---------- START HERE: steps, check before making, backup reminder ---------- */
+function vStart(){let tot=0,giv=0;S.secs.forEach(x=>{tot+=secSlots(x);giv+=Math.min(secSlots(x),secUsed(x))});const pct=tot?Math.round(giv/tot*100):0;
+ const pinks=S.secs.reduce((n,x)=>n+subjList().filter(y=>lgState(x,y.n)==='pink').length,0);const un=(S.unplaced||[]).length,hasR=S.units.length>0,sg=S.sign&&S.sign.img;
+ const st=[['setup','1. Setup',S.secs.length?2:0,`${S.secs.length} sections · ${S.days.length} days`],
+  ['teachers','2. Teachers',S.teachers.length?2:0,`${S.teachers.length} teachers`],
+  ['grid','3. Lesson Grid',(pct>=100&&!pinks)?2:giv?1:0,`${pct}% given · ${tot-giv} empty${pinks?` · ${pinks} cells need a teacher`:''}`],
+  [un?'fix':'make','4. Make Routine',hasR?(un?1:2):0,hasR?`${S.units.length} placed${un?` · ${un} left out — open Fix Suggestions`:''}`:'not made yet'],
+  ['sign','5. Signature and Date',sg?2:0,sg?'signature added':'no signature yet'],
+  ['tpdf','6. PDF',hasR?1:0,hasR?'ready — Teacher PDF and Master PDF':'make the routine first']];
+ const col=v=>v===2?['#dff5e8','#17693b','✅']:v===1?['#fff1cc','#8a5a00','⏳']:['#eef0f4','#4b5563','⬜'];
+ const {out}=checks();const lm=loadMap();const sd={},gs=new Set();S.assigns.forEach(a=>{if(a.grp){if(gs.has(a.grp))return;gs.add(a.grp)}a.secs.forEach(x=>sd[x]=(sd[x]||0)+pwP(a))});
+ const tOk=S.teachers.filter(t=>(lm[t.id]||0)<=(+t.maxW||0)&&!(num(t.minW)&&(lm[t.id]||0)<num(t.minW))).length,cOk=S.secs.filter(x=>(sd[x]||0)<=secSlots(x)).length;
+ const warn=[];if(pinks)warn.push(`Lesson Grid: ${pinks} cells still need a teacher`);if(tot-giv>0)warn.push(`${tot-giv} periods in the week are not given to any teacher (they will stay empty)`);
+ const days=S.lastBk?Math.floor((Date.now()-S.lastBk)/864e5):null;const bk=days===null?['#ffe1e1','#b3261e','No backup downloaded yet']:days>=7?['#fff1cc','#8a5a00',`Last backup ${days} days ago`]:['#dff5e8','#17693b',days?`Last backup ${days} day${days>1?'s':''} ago`:'Last backup today'];
+ return `<h2>Start Here</h2><p class="hint">রুটিন বানানোর ধাপ। কোনো ধাপে চাপলে সেই পাতা খুলবে। ✅ = হয়ে গেছে, ⏳ = অর্ধেক, ⬜ = বাকি।</p>
+<div style="display:grid;gap:6px;margin-bottom:14px">${st.map(([k,l,v,d])=>{const [bg,fg,ic]=col(v);return `<button data-tab="${k}" style="text-align:left;background:${bg};color:${fg};border:1px solid ${fg}33;border-radius:10px;padding:10px 12px;min-height:56px"><span style="font-size:18px">${ic}</span> <b style="font-size:17px">${l}</b><br><span style="font-size:14px">${esc(d)}</span></button>`}).join('')}</div>
+<div class="card"><b style="font-size:17px">Check before making the routine</b>
+${out.map(o=>`<div style="color:#b3261e;margin:5px 0">✖ ${esc(o)}</div>`).join('')}
+${warn.map(o=>`<div style="color:#8a5a00;margin:5px 0">⚠ ${esc(o)}</div>`).join('')}
+<div style="color:#17693b;margin:5px 0">✔ ${tOk} of ${S.teachers.length} teachers within their limits</div>
+<div style="color:#17693b;margin:5px 0">✔ ${cOk} of ${S.secs.length} classes fit in their week</div>
+${!out.length?'<p class="good" style="margin:8px 0 0">বড় কোনো সমস্যা নেই — 4. Make Routine চাপতে পারেন।</p>':'<p class="hint" style="margin:8px 0 0">লাল লেখাগুলো আগে ঠিক করুন, না হলে কিছু ক্লাস বসবে না।</p>'}</div>
+<div class="card" style="background:${bk[0]};border-color:${bk[1]}55"><b style="color:${bk[1]};font-size:17px">💾 ${bk[2]}</b><p class="hint" style="margin:4px 0 8px">ব্যাকআপ ফাইলে সব ডেটা থাকে। ফোন বা কম্পিউটার বদলালে Backup / Export পাতায় ফাইলটা তুললেই সব ফিরে আসবে। সপ্তাহে একবার নামিয়ে রাখুন।</p><button class="pri" id="dlb2">Download backup now</button></div>`}
+
+/* ---------- NEW YEAR ---------- */
+function vNewYr(){const y=new Date().getFullYear();return `<h2>New Year</h2><p class="hint">নতুন শিক্ষাবর্ষ শুরু করার জন্য। টিচার, শর্ত, সেকশন, বিষয়, Lesson Grid-এর ক্লাসের সংখ্যা, সই — সব থেকে যাবে, আবার টাইপ করতে হবে না।</p>
+<div class="card"><label>Name for this year's routine<br><input id="nyname" value="Year ${y}" style="width:min(320px,100%)"></label>
+<p style="margin:12px 0 6px"><b>Choose what to clear</b></p>
+<label style="display:block;margin:6px 0"><input type="checkbox" id="nyr" checked style="width:auto;min-height:0"> Clear the made routine</label>
+<label style="display:block;margin:6px 0"><input type="checkbox" id="nyt" style="width:auto;min-height:0"> Also clear who teaches what (teacher names in Lesson Grid, Easy Entry and Choice Groups). The number of periods for each class and subject stays.</label>
+<p class="hint">Start চাপলে আগে পুরো ব্যাকআপ ফাইল ডাউনলোড হবে — পুরনো বছরের সব কিছু ওতে থাকবে। রুটিনটা Saved Routines-এ ★ দিয়েও জমা থাকবে (যদি টিচারের নাম মোছা না হয়)।</p>
+<button class="pri" id="nygo">Start new year</button></div>`}
+function newYear(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to confirm';return}
+ const nm=(document.getElementById('nyname').value||'Old year').trim(),cr=document.getElementById('nyr').checked,ct=document.getElementById('nyt').checked;
+ S.lastBk=Date.now();dl('routine-'+nm.replace(/[^A-Za-z0-9-]+/g,'-')+'.json',JSON.stringify(S),'application/json');
+ if(S.units.length&&!ct){snapshot(nm);const h=S.hist.find(x=>x.n===S.histN);if(h)h.star=true}
+ if(ct){S.need=S.need||{};const SN=[...new Set([...subjList().map(y=>y.n),...S.assigns.filter(a=>!a.grp).map(a=>a.sub)])];S.secs.forEach(x=>SN.forEach(n=>{const v=lgNeed(x,n);if(v){S.need[x]=S.need[x]||{};S.need[x][n]=v}}));S.assigns=[];clearRoutine()}
+ else if(cr)clearRoutine();
+ save();tab='start';render();scrollTo(0,0);msg('New year started — '+nm+' saved')}
+
 /* ---------- RENDER + EVENTS ---------- */
-const V={grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
-const ALLOW=new Set(['vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
+const LOCKP=new Set(['newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const ALLOW=new Set(['dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
 async function sha(x){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=2166136261;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'f'+h.toString(16)}}
@@ -957,7 +1016,7 @@ if(id==='addsec'){const v=document.getElementById('newsec').value.trim();if(v&&!
 if(id==='addt'){const nm=(document.getElementById('newtname')?.value||'').trim();if(!nm){msg('আগে নাম লিখুন');document.getElementById('newtname')?.focus();return}if(S.teachers.some(t=>t.name.toLowerCase()===nm.toLowerCase())){msg(nm+' already added');return}S.teachers.push({id:uid(),name:nm,code:'',type:'Permanent',maxW:30,maxD:6});save();render();return}
 if(id==='fixgo'){runFix();return}
 if(b.dataset.lgl){view.lgl=b.dataset.lgl;render();return}
-if(b.dataset.lgo){view.lg=view.lg===b.dataset.lgo?'':b.dataset.lgo;render();return}
+if(b.dataset.lgo){view.lg=view.lg===b.dataset.lgo?'':b.dataset.lgo;if(view.lg&&innerWidth<760&&!view.lgbig){const [sx]=view.lg.split('|');const lv=view.lgl||'V–VIII';const rs=lv==='All'?S.secs:S.secs.filter(x=>(BANDS.find(bb=>bb[0]===lv)||[0,[]])[1].includes(x.split('-')[0]));let k=rs.indexOf(sx);if(k<0){view.lgl='All';k=S.secs.indexOf(sx)}view.lgi=k}render();if(view.lg&&innerWidth<760)document.getElementById('lgpanel')?.scrollIntoView({behavior:'smooth',block:'start'});return}
 if(id==='lgall'){view.lgall=!view.lgall;render();return}
 if(id==='lgclose'){view.lg='';render();return}
 if(b.dataset.lgx){S.assigns=S.assigns.filter(a=>a.id!==b.dataset.lgx);clearRoutine();save();render();return}
@@ -997,8 +1056,11 @@ if(id==='hsave'){snapshot('Saved by me');save();render();msg('Saved as Routine #
 if(id==='gen'){msg('Making routine…');setTimeout(()=>{generate();render();msg(S.unplaced.length?S.unplaced.length+' classes could not fit — see list':'Routine ready')},30);return}
 if(id==='clr'){clearRoutine();save();render();return}
 if(id==='prt'){try{window.print()}catch(e){msg('Print is blocked here — open the app file in Chrome to print')}return}
-if(id==='cpb'){copy(JSON.stringify(S),'Backup copied');return}
-if(id==='dlb'){dl('routine-backup.json',JSON.stringify(S),'application/json');return}
+if(id==='cpb'){S.lastBk=Date.now();save();copy(JSON.stringify(S),'Backup copied');return}
+if(id==='dlb'||id==='dlb2'){S.lastBk=Date.now();save();dl('routine-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(S),'application/json');if(id==='dlb2')render();return}
+if(id==='nygo'){newYear(b);return}
+if(b.dataset.lgstep){const n=+b.dataset.lgstep;view.lgi=(view.lgi||0)+n;render();return}
+if(id==='lgbig'){view.lgbig=!view.lgbig;render();return}
 if(id==='rst'){restore(document.getElementById('rb').value);return}
 if(id==='cpx'){copy(['Teacher\tDay\tPeriod\tClass\tSubject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].join('\t'))].join('\n'),'Routine table copied');return}
 if(id==='dlx'){dl('routine.csv',['Teacher,Day,Period,Class,Subject',...proxyData().map(r=>[r.teacher,r.day,r.period,r.class,r.subject].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n'),'text/csv');return}
@@ -1033,7 +1095,7 @@ if(selCell.s!==c.s){selCell=c;render();return}
 if(selCell.d===c.d&&selCell.p===c.p){selCell=null;render();return}
 const o=occ();const i1=o.sec[selCell.d+'|'+selCell.p+'|'+s],i2=o.sec[c.d+'|'+c.p+'|'+s];
 const r=trySwap(i1,selCell,i2,c);selCell=null;render();msg(r)}
-function trySwap(i1,c1,i2,c2){
+function trySwap(i1,c1,i2,c2,dry){
  if(i1!==undefined&&i2!==undefined&&i1===i2)return 'Same class';
  if([i1,i2].some(i=>i!==undefined&&S.units[i].h))return 'Practical (2 periods) — not moved. Make the routine again to shift it.';
  if([i1,i2].some(i=>i!==undefined&&A(S.units[i].a)?.grp))return 'Choice group (e.g. Sanskrit / Arabic) — not moved. Make the routine again to shift it.';
@@ -1047,7 +1109,8 @@ function trySwap(i1,c1,i2,c2){
   if(blocked(T(a.tid)||{},u.d,u.p)&&(u===S.units[i1]||u===S.units[i2])){err=`${T(a.tid).name} is not available on ${S.days[u.d].n} P${u.p+1}`;return}
   const tk=u.d+'|'+u.p+'|'+a.tid;if(tch[tk]){err=`Clash: ${T(a.tid).name} already has a class then`;return}tch[tk]=1;
   for(const s of a.secs){const sk=u.d+'|'+u.p+'|'+s;if(sec[sk]&&!(a.grp&&sec[sk]===a.grp)){err=`Clash: ${s} already has a class then (merged class)`;return}sec[sk]=a.grp||1}});
- if(err){S.units=keep;return err+' — not changed'}
+ if(err){S.units=keep;return dry?err:err+' — not changed'}
+ if(dry){S.units=keep;return ''}
  save();return 'Swapped'}
 document.addEventListener('change',e=>{const el=e.target;
 if(el.id==='school'){S.school=el.value.trim();save();render();return}
