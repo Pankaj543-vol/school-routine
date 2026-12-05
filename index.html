@@ -103,8 +103,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['dxl','Day-wise Excel'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
-const TGRP={dxl:3,start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['tc','Teacher Change'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['dxl','Day-wise Excel'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
+const TGRP={tc:2,dxl:3,start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -928,6 +928,92 @@ ${subs.map(c=>{const st=lgState(x,c),ls=lgLines(x,c),bg=st==='pink'?'#ffd9e2':st
 <div class="row"><button id="lgbig">Show big grid (all classes)</button></div>`}
 
 
+
+/* ---------- TEACHER CHANGE: leave / join, same periods, subject must match, then balance ---------- */
+let TC={left:[],join:[],plan:null,force:{},bal:null,done:''};
+const bandOf=sec=>(BANDS.find(b=>b[1].includes(sec.split('-')[0]))||[''])[0];
+function canDo(t,sub,secs){if((t.subs||[]).includes(sub))return true;const bd=bandOf(secs[0]);
+ return S.assigns.some(a=>a.tid===t.id&&a.sub===sub&&a.secs.some(x=>bandOf(x)===bd))||secs.every(x=>canT(t,sub,x))}
+function tcState(skip){const occ={},day={},load={};S.units.forEach(u=>{const a=A(u.a);if(!a||skip.has(a.tid))return;occ[u.d+'|'+u.p+'|'+a.tid]=1;day[a.tid+'|'+u.d]=(day[a.tid+'|'+u.d]||0)+1;load[a.tid]=(load[a.tid]||0)+1});
+ (S.unplaced||[]).forEach(id=>{const a=A(id);if(a&&!skip.has(a.tid))load[a.tid]=(load[a.tid]||0)+1});
+ if(!S.units.length){const lm=loadMap();Object.keys(lm).forEach(k=>{if(!skip.has(k))load[k]=lm[k]})}return {occ,day,load}}
+function fits(t,st,d,p){return !st.occ[d+'|'+p+'|'+t.id]&&!(t.off||[]).includes(d)&&!blocked(t,d,p)&&(st.day[t.id+'|'+d]||0)<(+t.maxD||99)}
+function take(t,st,d,p){st.occ[d+'|'+p+'|'+t.id]=1;st.day[t.id+'|'+d]=(st.day[t.id+'|'+d]||0)+1;st.load[t.id]=(st.load[t.id]||0)+1}
+function tcPool(){const left=new Set(TC.left);return [...TC.join.map((j,i)=>({id:'new'+i,name:(j.name||'New teacher '+(i+1))+' (new)',subs:j.subs,maxW:+j.maxW||30,maxD:+j.maxD||6,off:[],block:{},isNew:1})),...TS().filter(t=>!left.has(t.id))]}
+function tcPlan(){const left=new Set(TC.left),st=tcState(left),pool=tcPool(),out=[];
+ const room=t=>(+t.maxW||0)-(st.load[t.id]||0);
+ S.assigns.filter(a=>left.has(a.tid)).forEach(a=>{const U=S.units.filter(u=>u.a===a.id),unp=(S.unplaced||[]).filter(x=>x===a.id).length;
+  const cands=pool.filter(t=>canDo(t,a.sub,a.secs));const ord=()=>{const f=TC.force[a.id];return cands.slice().sort((x,y)=>(x.id===f?-1:0)-(y.id===f?-1:0)||(st.load[x.id]||0)-(st.load[y.id]||0)||(y.isNew||0)-(x.isNew||0))};
+  const e={a,cands,parts:[],unp:[],whole:!!(a.grp||isDbl(a)||!S.units.length)};
+  if(e.whole){const need=U.length+unp||pwP(a);const c=ord().find(t=>room(t)>=need&&(()=>{const dc={};return U.every(u=>{dc[u.d]=(dc[u.d]||0)+1;return !st.occ[u.d+'|'+u.p+'|'+t.id]&&!(t.off||[]).includes(u.d)&&!blocked(t,u.d,u.p)&&(st.day[t.id+'|'+u.d]||0)+dc[u.d]<=(+t.maxD||99)})})());
+   e.to=c?c.id:null;if(c){U.forEach(u=>take(c,st,u.d,u.p));st.load[c.id]=(st.load[c.id]||0)+unp+(U.length?0:pwP(a))}}
+  else{U.forEach(u=>{const c=ord().find(t=>room(t)>0&&fits(t,st,u.d,u.p));e.parts.push({u,to:c?c.id:null});if(c)take(c,st,u.d,u.p)});
+   for(let k=0;k<unp;k++){const c=ord().find(t=>room(t)>0);e.unp.push(c?c.id:null);if(c)st.load[c.id]=(st.load[c.id]||0)+1}}
+  out.push(e)});
+ TC.plan=out;TC.pool=pool;TC.st=st}
+function tcName(id){if(!id)return '';const p=(TC.pool||[]).find(t=>t.id===id);return p?p.name:(T(id)||{}).name||'?'}
+function tcSummary(e){if(e.whole)return e.to?[[e.to,pwP(e.a)]]:[[null,pwP(e.a)]];const m=new Map();[...e.parts.map(x=>x.to),...e.unp].forEach(t=>m.set(t,(m.get(t)||0)+1));return [...m.entries()]}
+function lineFor(tid,a){let L=S.assigns.find(x=>x.tid===tid&&!x.grp&&!isDbl(x)&&x.sub===a.sub&&x.secs.slice().sort().join('+')===a.secs.slice().sort().join('+'));
+ if(!L){L={id:uid(),tid,secs:[...a.secs],sub:a.sub,pw:0,md:a.md||1};S.assigns.push(L)}return L}
+function moveUnit(u,tid){const a=A(u.a),L=lineFor(tid,a);L.pw=(+L.pw||0)+1;a.pw=(+a.pw||0)-1;u.a=L.id}
+function keepNeed(a){if(a.grp||a.secs.length!==1)return;const x=a.secs[0];S.need=S.need||{};S.need[x]=S.need[x]||{};if(!S.need[x][a.sub])S.need[x][a.sub]=lgNeed(x,a.sub)}
+function tcApply(){if(!TC.plan)return;if(S.units.length)snapshot('Before teacher change');
+ const idm={};TC.join.forEach((j,i)=>{const t={id:uid(),name:(j.name||'New teacher '+(i+1)).trim(),code:'',type:j.type||'Permanent',maxW:+j.maxW||30,maxD:+j.maxD||6,subs:[...(j.subs||[])]};S.teachers.push(t);idm['new'+i]=t.id});
+ const rid=x=>x&&(idm[x]||x);const drop=new Set();
+ TC.plan.forEach(e=>{const a=e.a;keepNeed(a);
+  if(e.whole){if(e.to)a.tid=rid(e.to);else{S.units.forEach(u=>{if(u.a===a.id)drop.add(u)});S.unplaced=(S.unplaced||[]).filter(x=>x!==a.id);a.pw=0;a.dead=1}return}
+  e.parts.forEach(pt=>{if(pt.to)moveUnit(pt.u,rid(pt.to));else{drop.add(pt.u);a.pw--}});
+  const un=S.unplaced||[];e.unp.forEach(to=>{const k=un.indexOf(a.id);if(k<0)return;if(to){const L=lineFor(rid(to),a);L.pw++;un[k]=L.id}else un.splice(k,1);a.pw--});a.dead=1});
+ S.units=S.units.filter(u=>!drop.has(u));const used=new Set([...S.units.map(u=>u.a),...(S.unplaced||[])]);
+ S.assigns=S.assigns.filter(a=>!(a.dead&&!used.has(a.id))&&!(+a.pw<=0&&!used.has(a.id)));S.assigns.forEach(a=>delete a.dead);
+ const gone=TC.left.map(id=>(T(id)||{}).name).filter(Boolean);S.teachers=S.teachers.filter(t=>!TC.left.includes(t.id));
+ const emp=TC.plan.reduce((n,e)=>n+tcSummary(e).filter(([t])=>!t).reduce((m,[,c])=>m+c,0),0);
+ TC={left:[],join:[],plan:null,force:{},bal:null,done:`Done. ${gone.length?'Removed: '+gone.join(', ')+'. ':''}${Object.keys(idm).length?'Added '+Object.keys(idm).length+' new teacher(s). ':''}${emp?emp+' periods are now empty (see Empty Periods). ':''}Old routine is in Saved Routines.`};
+ save();tcBalance();render();scrollTo(0,0)}
+function tcBalance(){if(!S.units.length){TC.bal={moves:[],stuck:[],avg:0,load:{}};return}
+ const st=tcState(new Set()),L0={...st.load},ts=S.teachers.filter(t=>(+t.maxW||0)>0);const tot=ts.reduce((n,t)=>n+(st.load[t.id]||0),0),avg=tot/(ts.length||1);
+ const moves=[],moved=new Set();for(let it=0;it<400;it++){const hi=ts.slice().sort((x,y)=>(st.load[y.id]||0)-(st.load[x.id]||0));let done=false;
+  for(const H of hi){const lh=st.load[H.id]||0;if(lh<=avg+1)break;
+   let best=null;S.units.forEach(u=>{if(best&&best.gap>=4)return;if(moved.has(u))return;const a=A(u.a);if(!a||a.tid!==H.id||a.grp||isDbl(a)||u.h)return;
+    ts.forEach(Lt=>{if(Lt.id===H.id)return;const ll=st.load[Lt.id]||0;if(lh-ll<2||ll+1>(+Lt.maxW||0)||!canDo(Lt,a.sub,a.secs)||!fits(Lt,st,u.d,u.p))return;const g=lh-ll;if(!best||g>best.gap)best={u,to:Lt,gap:g}})});
+   if(best){const u=best.u;moves.push({u,from:H.id,to:best.to.id,on:true});moved.add(u);delete st.occ[u.d+'|'+u.p+'|'+H.id];st.day[H.id+'|'+u.d]--;st.load[H.id]--;take(best.to,st,u.d,u.p);done=true;break}}
+  if(!done)break}
+ const stuck=ts.filter(t=>(st.load[t.id]||0)>avg+1).map(t=>t.id);TC.bal={moves,stuck,avg,load:L0,after:st.load}}
+function tcBalApply(){const b=TC.bal;if(!b)return;const on=b.moves.filter(m=>m.on);if(!on.length)return msg('Nothing ticked');snapshot('Before balance');
+ const st=tcState(new Set());let n=0,skip=0;on.forEach(m=>{const u=m.u,a=A(u.a),t=T(m.to);if(!a||!t||a.tid!==m.from||!S.units.includes(u)){skip++;return}
+  delete st.occ[u.d+'|'+u.p+'|'+m.from];st.day[m.from+'|'+u.d]--;if(!fits(t,st,u.d,u.p)){st.occ[u.d+'|'+u.p+'|'+m.from]=1;st.day[m.from+'|'+u.d]++;skip++;return}
+  moveUnit(u,m.to);take(t,st,u.d,u.p);n++});
+ S.assigns=S.assigns.filter(a=>+a.pw>0||S.units.some(u=>u.a===a.id));TC.bal=null;TC.done=`${n} classes moved${skip?`, ${skip} skipped (clash)`:''}. Old routine is in Saved Routines.`;save();render();scrollTo(0,0)}
+function vTc(){const subs=[...new Set([...subjList().map(x=>x.n),...S.assigns.map(a=>a.sub)])].filter(Boolean);const lm={};S.units.forEach(u=>{const a=A(u.a);if(a)lm[a.tid]=(lm[a.tid]||0)+1});
+ const tsub=t=>[...new Set(S.assigns.filter(a=>a.tid===t.id).map(a=>a.sub))].join(', ');
+ let h=`<h2>Teacher Change</h2><p class="hint">কেউ চলে গেলে বা নতুন কেউ এলে — পুরো রুটিন আবার বানাতে হবে না। ক্লাস একই দিন, একই পিরিয়ডে থাকবে; শুধু টিচারের নাম বদলাবে। বিষয় মিলতে হবে। কারও Max/day, Max/week, ছুটির দিন ভাঙা হবে না। আগের রুটিন Saved Routines-এ জমা থাকবে।</p>
+${TC.done?`<div class="card" style="background:#dff5e8;border-color:#2fa866"><b>✔ ${esc(TC.done)}</b><br><span class="hint" style="margin:0">টিচারদের নতুন লিংক পাঠাতে Day-wise Excel পাতায় যান।</span> <button data-tab="dxl">Day-wise Excel</button></div>`:''}
+${S.units.length?'':'<p class="card">রুটিন এখনও বানানো হয়নি — তাই শুধু কে কী পড়াবেন সেটা বদলাবে। তারপর 4. Make Routine চাপবেন।</p>'}`;
+ h+=`<div class="card"><b style="font-size:17px">Step 1 — Who left? (tick)</b><p class="hint" style="margin:4px 0">কেউ না গেলে ফাঁকা রাখুন।</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px">
+${TS().map(t=>`<label style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;${TC.left.includes(t.id)?'background:#ffe1e1;border-color:#e0465a':''}"><input type="checkbox" data-tcl="${t.id}" ${TC.left.includes(t.id)?'checked':''} style="width:auto;min-height:0"> <b>${esc(t.name)}</b><br><span class="hint" style="margin:0">${esc(tsub(t))||'—'} · ${lm[t.id]||0} classes</span></label>`).join('')}</div></div>`;
+ h+=`<div class="card"><b style="font-size:17px">Step 2 — Who joined? (0, 1 or more)</b><p class="hint" style="margin:4px 0">নাম, কোন বিষয় পড়াবেন (টিক), সপ্তাহে ও দিনে সর্বোচ্চ কটা।</p>
+${TC.join.map((j,i)=>`<div class="er"><div class="row"><input data-tcj="${i}|name" value="${esc(j.name||'')}" placeholder="Full name, e.g. Sima Bera" style="flex:1;min-width:200px;font-size:17px"><select data-tcj="${i}|type">${['Permanent','Para','Contractual','HM'].map(x=>`<option ${j.type===x?'selected':''}>${x}</option>`).join('')}</select>
+<label>Max/week <input type="number" min="1" data-tcj="${i}|maxW" value="${j.maxW||30}" style="width:70px"></label><label>Max/day <input type="number" min="1" data-tcj="${i}|maxD" value="${j.maxD||6}" style="width:70px"></label><button class="dan" data-tcdel="${i}">✕</button></div>
+<div class="secs" style="margin-top:6px">${subs.map(x=>`<label style="${(j.subs||[]).includes(x)?'background:#dff5e8;border-color:#2fa866':''}"><input type="checkbox" data-tcs="${i}|${esc(x)}" ${(j.subs||[]).includes(x)?'checked':''}> ${esc(x)}</label>`).join('')}</div></div>`).join('')}
+<button id="tcadd">+ Add a new teacher</button></div>`;
+ h+=`<div class="card"><b style="font-size:17px">Step 3 — Plan</b><div class="row" style="margin-top:6px"><button class="pri" id="tcplan">${TC.plan?'Make plan again':'Make plan'}</button></div>`;
+ if(TC.plan){const LN=tcState(new Set(TC.left)).load;if(!TC.plan.length)h+=`<p class="hint">${TC.left.length?'যিনি গেলেন তাঁর কোনো ক্লাস নেই।':'কেউ যাননি — Apply চাপলে নতুনরা যোগ হবেন, তারপর Step 4-এ বাকিদের থেকে ক্লাস পাবেন।'}</p>`;
+  TC.plan.forEach(e=>{const a=e.a,sm=tcSummary(e);h+=`<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:center"><span><b>${esc(a.secs.join('+'))} ${esc(a.sub)}</b> ${pwP(a)}<br><span class="hint" style="margin:0">from ${esc((T(a.tid)||{}).name)}${e.whole&&S.units.length?' · moves as a whole':''}</span></span>
+<span>${sm.map(([t,c])=>t?`<span style="background:#dff5e8;color:#17693b;padding:2px 6px;border-radius:6px;display:inline-block;margin:2px 0">${esc(tcName(t))} ${c}</span>`:`<span style="background:#ffe1e1;color:#b3261e;padding:2px 6px;border-radius:6px;display:inline-block;margin:2px 0">empty ${c}${e.cands.length?'':' — nobody teaches '+esc(a.sub)}</span>`).join(' ')}
+${e.cands.length?`<select data-tcf="${a.id}" style="margin-top:4px"><option value="">Auto (fewest classes first)</option>${e.cands.map(t=>`<option value="${t.id}" ${TC.force[a.id]===t.id?'selected':''}>${esc(t.name)} — ${LN[t.id]||0}/${t.maxW}</option>`).join('')}</select>`:''}</span></div>`});
+  h+=`<div class="row" style="margin-top:10px"><button class="pri" id="tcapply">Apply changes</button><span class="hint" style="margin:0">ঠিক থাকলে চাপুন। পুরনো রুটিন জমা থাকবে।</span></div>`}
+ h+='</div>';
+ h+=`<div class="card"><b style="font-size:17px">Step 4 — Balance (make class counts equal)</b><p class="hint" style="margin:4px 0">যাঁর ক্লাস বেশি, তাঁর থেকে একই বিষয়ের ক্লাস যাঁর কম তাঁকে — একই দিন, একই পিরিয়ডে। কাউকে এড়াতে চাইলে টিক তুলে দিন।</p>
+<div class="row"><button id="tcbal" ${S.units.length?'':'disabled'}>${TC.bal?'Check again':'Check balance'}</button></div>`;
+ if(TC.bal&&S.units.length){const b=TC.bal,ts=TS().filter(t=>(+t.maxW||0)>0),aft={...b.load};b.moves.filter(m=>m.on).forEach(m=>{aft[m.from]--;aft[m.to]=(aft[m.to]||0)+1});const mx=Math.max(1,...ts.map(t=>Math.max(b.load[t.id]||0,aft[t.id]||0)));
+  h+=`<p style="margin:8px 0 4px">Average <b>${Math.round(b.avg*10)/10}</b> classes · ${b.moves.length} moves suggested</p>
+<div style="display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 70px;gap:4px 8px;align-items:center;font-size:14px">${ts.map(t=>{const x=b.load[t.id]||0,y=aft[t.id]||0,c=Math.abs(y-b.avg)<=1.01?'#2fa866':y>b.avg?'#e0465a':'#378add';
+   return `<span>${esc(t.name)}</span><div style="height:12px;background:#eef0f4;border-radius:5px;overflow:hidden"><div style="height:100%;width:${y/mx*100}%;background:${c}"></div></div><span>${x===y?y:`${x} → <b>${y}</b>`}</span>`}).join('')}</div>
+${b.stuck.length?`<p class="hint">${b.stuck.map(id=>`<b>${esc((T(id)||{}).name)}</b>`).join(', ')}: আর কমানো গেল না — ওই পিরিয়ডে একই বিষয়ের অন্য কেউ ফাঁকা নেই। একদম সমান চাইলে 4. Make Routine থেকে পুরো রুটিন আবার বানান (সবার রুটিন বদলাবে)।</p>`:''}
+${b.moves.length?`<div style="margin-top:8px">${b.moves.map((m,i)=>{const a=A(m.u.a);return `<label style="display:block;padding:5px 0;border-top:1px solid var(--line)"><input type="checkbox" data-tcm="${i}" ${m.on?'checked':''} style="width:auto;min-height:0"> ${esc(S.days[m.u.d].n)} P${m.u.p+1} · ${esc(a.secs.join('+'))} ${esc(a.sub)} · ${esc((T(m.from)||{}).name)} → <b>${esc((T(m.to)||{}).name)}</b></label>`}).join('')}</div>
+<div class="row" style="margin-top:8px"><button class="pri" id="tcbalgo">Move ticked classes</button></div>`:'<p class="good">আর সরানোর মতো কিছু নেই।</p>'}`}
+ return h+'</div>'}
+
 /* ---------- DAY-WISE EXCEL: one sheet per day, teacher names frozen ---------- */
 const DAYFULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
 function vDxl(){return `<h2>Day-wise Excel</h2>${noRoutine()}<p class="hint">পুরো সপ্তাহের রুটিন একটা Excel ফাইলে। প্রতিটা দিনের আলাদা শিট (Monday … Saturday)। বাঁদিকে টিচারদের নাম আটকে থাকে — আঙুল দিয়ে ডানে সরালে শুধু পিরিয়ড সরে।</p>
@@ -1004,12 +1090,12 @@ function newYear(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap agai
  save();tab='start';render();scrollTo(0,0);msg('New year started — '+nm+' saved')}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={dxl:vDxl,start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={tc:vTc,dxl:vDxl,start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const LOCKP=new Set(['tc','newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
 const ALLOW=new Set(['dvshare','dvcopy','dvopen','dxlgo','dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
@@ -1116,6 +1202,12 @@ if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
 if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
 if(id==='dxlgo'){makeDayXl();return}
+if(id==='tcadd'){TC.join.push({name:'',subs:[],maxW:30,maxD:6,type:'Permanent'});TC.plan=null;TC.done='';render();return}
+if(b.dataset.tcdel!==undefined){TC.join.splice(+b.dataset.tcdel,1);TC.plan=null;render();return}
+if(id==='tcplan'){TC.done='';tcPlan();render();return}
+if(id==='tcapply'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to apply';return}tcApply();return}
+if(id==='tcbal'){TC.done='';tcBalance();render();return}
+if(id==='tcbalgo'){tcBalApply();return}
 if(id==='dvshare'||id==='dvcopy'||id==='dvopen'){shareLink(id);return}
 if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
 if(id==='xcancel'){xlPrev=null;render();return}
@@ -1151,6 +1243,11 @@ function trySwap(i1,c1,i2,c2,dry){
  if(dry){S.units=keep;return ''}
  save();return 'Swapped'}
 document.addEventListener('change',e=>{const el=e.target;
+if(el.dataset.tcl){const id=el.dataset.tcl;TC.left=el.checked?[...TC.left,id]:TC.left.filter(x=>x!==id);TC.plan=null;TC.done='';render();return}
+if(el.dataset.tcj){const [i,f]=el.dataset.tcj.split('|');TC.join[+i][f]=el.value;TC.plan=null;return}
+if(el.dataset.tcs){const [i,sb]=el.dataset.tcs.split('|');const j=TC.join[+i];j.subs=el.checked?[...(j.subs||[]),sb]:(j.subs||[]).filter(x=>x!==sb);TC.plan=null;render();return}
+if(el.dataset.tcf!==undefined){TC.force[el.dataset.tcf]=el.value;tcPlan();render();return}
+if(el.dataset.tcm!==undefined){TC.bal.moves[+el.dataset.tcm].on=el.checked;render();return}
 if(el.id==='school'){S.school=el.value.trim();save();render();return}
 if(el.dataset.dayp){S.days[+el.dataset.dayp].p=Math.max(0,+el.value||0);clearRoutine();save();render();return}
 if(el.id==='tiffin'){S.tiffin=+el.value||0;save();return}
