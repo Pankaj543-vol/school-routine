@@ -103,8 +103,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
-const TGRP={start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['dxl','Day-wise Excel'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
+const TGRP={dxl:3,start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -927,6 +927,26 @@ ${subs.map(c=>{const st=lgState(x,c),ls=lgLines(x,c),bg=st==='pink'?'#ffd9e2':st
 <p class="hint" style="margin:6px 0 0">মাঝের ঘরে সপ্তাহে কটা, ডানের বোতামে টিচার। ◀ ▶ = আগের / পরের ক্লাস।</p></div>
 <div class="row"><button id="lgbig">Show big grid (all classes)</button></div>`}
 
+
+/* ---------- DAY-WISE EXCEL: one sheet per day, teacher names frozen ---------- */
+const DAYFULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+function vDxl(){return `<h2>Day-wise Excel</h2>${noRoutine()}<p class="hint">পুরো সপ্তাহের রুটিন একটা Excel ফাইলে। প্রতিটা দিনের আলাদা শিট (Monday … Saturday)। বাঁদিকে টিচারদের নাম আটকে থাকে — আঙুল দিয়ে ডানে সরালে শুধু পিরিয়ড সরে।</p>
+<div class="card"><b>Send once, everyone can see every day</b><ol style="margin:6px 0;padding-left:20px"><li>নিচের বোতাম চাপুন — <b>Routine-day-wise.xlsx</b> নামবে।</li><li>WhatsApp-এ টিচারদের পাঠান।</li><li>তাঁরা ফোনে Excel বা Google Sheets-এ খুলে নিচের দিনের নামে চাপলেই সেই দিনের রুটিন।</li></ol>
+<button class="pri" id="dxlgo" ${S.units.length?'':'disabled'}>Download Day-wise Excel</button></div>
+<p class="hint">ঘরে লেখা থাকে কোন ক্লাস আর বিষয়, যেমন “VII-A Beng”। ফাঁকা ঘর = সেই পিরিয়ডে ক্লাস নেই। শেষ কলাম = সেদিন মোট কটা ক্লাস।</p>`}
+async function makeDayXl(){if(!S.units.length)return msg('Make the routine first');let X;try{X=await loadXL()}catch(e){return msg(e.message)}
+ const o=occ(),wb=X.utils.book_new(),tf=+S.tiffin;
+ S.days.forEach((d,di)=>{if(!d.p)return;const hd=['Teacher'];for(let p=1;p<=d.p;p++){hd.push('P'+p);if(p===tf&&p<d.p)hd.push('Tiffin')}hd.push('Total');
+  const rows=[[`${S.school} — ${DAYFULL[d.n]||d.n}`],hd];
+  TS().forEach(t=>{const r=[t.name];let c=0;for(let p=0;p<d.p;p++){const i=o.tch[di+'|'+p+'|'+t.id];if(i===undefined)r.push('');else{const a=A(S.units[i].a);r.push(a?a.secs.join('+')+' '+a.sub:'');c++}if(p+1===tf&&p+1<d.p)r.push('')}r.push((t.off||[]).includes(di)?'Off':c);rows.push(r)});
+  const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=hd.map((h,k)=>({wch:k===0?24:h==='Tiffin'?7:h==='Total'?7:13}));ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:Math.min(hd.length-1,6)}}];
+  X.utils.book_append_sheet(wb,ws,(DAYFULL[d.n]||d.n).slice(0,31))});
+ let out=X.write(wb,{type:'array',bookType:'xlsx'});
+ try{const z=X.CFB.read(new Uint8Array(out),{type:'array'});z.FullPaths.forEach((pth,i)=>{if(!/worksheets\/sheet\d+\.xml$/.test(pth))return;const e=z.FileIndex[i];
+   const x=new TextDecoder().decode(e.content).replace(/<sheetViews>[\s\S]*?<\/sheetViews>/,'<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="2" topLeftCell="B3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>');
+   e.content=new TextEncoder().encode(x);e.size=e.content.length});out=X.CFB.write(z,{fileType:'zip',type:'array'})}catch(e){}
+ saveFile('Routine-day-wise.xlsx',new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+
 /* ---------- START HERE: steps, check before making, backup reminder ---------- */
 function vStart(){let tot=0,giv=0;S.secs.forEach(x=>{tot+=secSlots(x);giv+=Math.min(secSlots(x),secUsed(x))});const pct=tot?Math.round(giv/tot*100):0;
  const pinks=S.secs.reduce((n,x)=>n+subjList().filter(y=>lgState(x,y.n)==='pink').length,0);const un=(S.unplaced||[]).length,hasR=S.units.length>0,sg=S.sign&&S.sign.img;
@@ -968,13 +988,13 @@ function newYear(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap agai
  save();tab='start';render();scrollTo(0,0);msg('New year started — '+nm+' saved')}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={dxl:vDxl,start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
 const LOCKP=new Set(['newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
-const ALLOW=new Set(['dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
+const ALLOW=new Set(['dxlgo','dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
 async function sha(x){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=2166136261;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'f'+h.toString(16)}}
@@ -1079,6 +1099,7 @@ if(id==='tpnone'){tpSel=new Set();render();return}
 if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
 if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
+if(id==='dxlgo'){makeDayXl();return}
 if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
 if(id==='xcancel'){xlPrev=null;render();return}
 if(id==='wipe'){if(b.dataset.sure){S={school:S.school,days:DEF_DAYS.map(([n,p])=>({n,p})),tiffin:4,secs:DEF_SECS.slice(),teachers:[],assigns:[],units:[],unplaced:[]};save();render();msg('Everything deleted')}else{b.dataset.sure=1;b.textContent='Tap again to confirm'}return}
