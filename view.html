@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Class Routine</title>
+<link rel="manifest" href="view.webmanifest"><meta name="theme-color" content="#0f6e56"><link rel="apple-touch-icon" href="view-192.png"><link rel="icon" href="view-192.png">
 <style>
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6fb;color:#111}
-header{background:#22356f;color:#fff;padding:10px 12px}header h1{margin:0;font-size:18px}header p{margin:2px 0 0;font-size:13px;opacity:.9}
+header{background:#0f6e56;color:#fff;padding:10px 12px}header h1{margin:0;font-size:18px}header p{margin:2px 0 0;font-size:13px;opacity:.9}
 .days{display:flex;gap:4px;padding:8px;position:sticky;top:0;background:#f4f6fb;z-index:5}
-.days button{flex:1;padding:10px 0;font-size:15px;border:1px solid #9aa6c4;border-radius:8px;background:#fff;color:#22356f}
-.days button.on{background:#22356f;color:#fff;font-weight:700}
+.days button{flex:1;padding:10px 0;font-size:15px;border:1px solid #9aa6c4;border-radius:8px;background:#fff;color:#0f6e56}
+#inst{display:none;margin:8px 8px 0;padding:10px 12px;background:#fff7e0;border:1px solid #e0b040;border-radius:10px;font-size:14px}#inst button{margin-left:6px;padding:8px 12px;font-size:15px;border-radius:8px;border:0;background:#0f6e56;color:#fff}#inst .x{background:none;color:#555;float:right;padding:2px 6px}
+.days button.on{background:#0f6e56;color:#fff;font-weight:700}
 .wrap{overflow:auto;max-height:calc(100vh - 120px);margin:0 8px 8px;border:1px solid #c9d0e2;border-radius:8px;background:#fff}
 table{border-collapse:separate;border-spacing:0;font-size:14px}
 th,td{border-right:1px solid #d9deea;border-bottom:1px solid #d9deea;padding:6px 5px;text-align:center;min-width:76px;white-space:nowrap}
@@ -18,7 +20,7 @@ td.tot{font-weight:700}
 .err{padding:20px;font-size:16px}
 </style></head><body>
 <header><h1 id="sch">Class Routine</h1><p id="sub"></p></header>
-<div class="days" id="days"></div>
+<div id="inst"></div><div class="days" id="days"></div>
 <div class="wrap"><table id="tb"></table></div>
 <script>
 (async function(){
@@ -26,11 +28,19 @@ td.tot{font-weight:700}
  try{var h=location.hash.slice(1);var m=h.match(/(?:^|&)([zj])=([^&]+)/);var b=m[2].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
   var bin=Uint8Array.from(atob(b),function(c){return c.charCodeAt(0)});var txt;
   if(m[1]==='z'){var ds=new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'));txt=await new Response(ds).text()}else txt=new TextDecoder().decode(bin);
-  D=JSON.parse(txt)}catch(e){}
+  D=JSON.parse(txt);try{localStorage.setItem('routineView',txt)}catch(e){}}catch(e){}
+ if(!D){try{D=JSON.parse(localStorage.getItem('routineView'))}catch(e){}}
  if(!D){document.getElementById('tb').outerHTML='<div class="err">This link is incomplete. Please ask for the routine link again.</div>';return}
  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
  document.getElementById('sch').textContent=D.s||'Class Routine';document.title=(D.s||'Class')+' — Routine';
- document.getElementById('sub').textContent=(D.w?'With effect from '+D.w+' · ':'')+'Names stay fixed — slide sideways for more periods';
+ document.getElementById('sub').textContent=(D.w?'With effect from '+D.w+' · ':'')+(D.g?'Updated '+D.g+' · ':'')+'Slide sideways for more periods';
+ var inst=document.getElementById('inst'),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone,dp=null,closed=false;try{closed=localStorage.getItem('rvHide')==='1'}catch(e){}
+ function showInst(){if(standalone||closed)return;inst.style.display='block';inst.innerHTML='<button class="x" id="ix">✕</button>📲 <b>Keep this routine on your Home screen</b> — opens like an app, no need to find this link again.<br>'+(dp?'<button id="ib">Add to Home screen</button>':'Tap Chrome menu <b>⋮</b> (top right) → <b>Add to Home screen</b> → <b>Install</b> / <b>Add</b>.')}
+ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e;showInst()});
+ inst.addEventListener('click',function(e){if(e.target.id==='ix'){inst.style.display='none';try{localStorage.setItem('rvHide','1')}catch(_){}}
+  if(e.target.id==='ib'&&dp){dp.prompt();dp.userChoice.then(function(){dp=null;inst.style.display='none'})}});
+ window.addEventListener('appinstalled',function(){inst.style.display='none'});
+ setTimeout(showInst,1200);
  var FULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
  var wd=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];var cur=D.d.findIndex(function(x){return x[0]===wd});if(cur<0)cur=0;
  function draw(){

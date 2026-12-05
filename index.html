@@ -933,12 +933,12 @@ const DAYFULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Fr
 function vDxl(){return `<h2>Day-wise Excel</h2>${noRoutine()}<p class="hint">পুরো সপ্তাহের রুটিন একটা Excel ফাইলে। প্রতিটা দিনের আলাদা শিট (Monday … Saturday)। বাঁদিকে টিচারদের নাম আটকে থাকে — আঙুল দিয়ে ডানে সরালে শুধু পিরিয়ড সরে।</p>
 <div class="card"><b>Send once, everyone can see every day</b><ol style="margin:6px 0;padding-left:20px"><li>নিচের বোতাম চাপুন — <b>Routine-day-wise.xlsx</b> নামবে।</li><li>WhatsApp-এ টিচারদের পাঠান।</li><li>তাঁরা ফোনে Excel বা Google Sheets-এ খুলে নিচের দিনের নামে চাপলেই সেই দিনের রুটিন।</li></ol>
 <button class="pri" id="dxlgo" ${S.units.length?'':'disabled'}>Download Day-wise Excel</button></div>
-<div class="card" style="border:2px solid var(--g2)"><b style="font-size:17px">📱 Share as a link (no app needed)</b><p class="hint" style="margin:4px 0 8px">লিংকটা WhatsApp-এ পাঠান। যেকোনো ফোনের Chrome-এ খুলবে — উপরে দিনের বোতাম (আজকের দিন নিজে থেকে বাছা), বাঁদিকে নাম সবসময় আটকে থাকে। <b>রুটিন বদলালে নতুন লিংক পাঠাতে হবে।</b> লিংক খুলতে ইন্টারনেট লাগবে।</p>
+<div class="card" style="border:2px solid var(--g2)"><b style="font-size:17px">📱 Share as a link (no app needed)</b><p class="hint" style="margin:4px 0 8px">লিংকটা WhatsApp-এ পাঠান। যেকোনো ফোনের Chrome-এ খুলবে — উপরে দিনের বোতাম (আজকের দিন নিজে থেকে বাছা), বাঁদিকে নাম সবসময় আটকে থাকে। খুললে উপরে <b>“Add to Home screen”</b> লেখা আসবে — চাপলে ফোনে <b>Class Routine</b> নামে অ্যাপের মতো আইকন বসে যাবে। <b>রুটিন বদলালে নতুন লিংক পাঠান</b> — নতুন লিংকে একবার চাপলেই হোম স্ক্রিনের আইকনেও নতুন রুটিন দেখাবে।</p>
 <div class="row"><button class="pri" id="dvshare" ${S.units.length?'':'disabled'}>Share link</button><button id="dvcopy" ${S.units.length?'':'disabled'}>Copy link</button><button id="dvopen" ${S.units.length?'':'disabled'}>Open to check</button></div></div>
 <p class="hint">ঘরে লেখা থাকে কোন ক্লাস আর বিষয়, যেমন “VII-A Beng”। ফাঁকা ঘর = সেই পিরিয়ডে ক্লাস নেই। শেষ কলাম = সেদিন মোট কটা ক্লাস।</p>`}
 
 function viewData(){const o=occ(),U=[],UI={};const ix=v=>{if(!(v in UI)){UI[v]=U.length;U.push(v)}return UI[v]};const L=TS();
- return {s:S.school,w:(S.sign||{}).wef||'',t:+S.tiffin||0,d:S.days.filter(d=>d.p).map(d=>[d.n,d.p]),n:L.map(t=>t.name),u:U,
+ return {s:S.school,w:(S.sign||{}).wef||'',g:new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}),t:+S.tiffin||0,d:S.days.filter(d=>d.p).map(d=>[d.n,d.p]),n:L.map(t=>t.name),u:U,
   o:L.map(t=>(t.off||[]).map(i=>S.days.filter((d,k)=>d.p&&k<i).length)),
   c:L.map(t=>S.days.map((d,di)=>[d,di]).filter(x=>x[0].p).map(([d,di])=>{const r=[];for(let p=0;p<d.p;p++){const i=o.tch[di+'|'+p+'|'+t.id];const a=i===undefined?null:A(S.units[i].a);r.push(a?ix(a.secs.join('+')+' '+a.sub):-1)}while(r.length&&r[r.length-1]<0)r.pop();return r}))}}
 async function viewLink(){const js=JSON.stringify(viewData());let tag='j',bytes=new TextEncoder().encode(js);
