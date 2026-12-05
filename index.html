@@ -262,7 +262,7 @@ ${fixRes&&!fixBusy?`<p class="hint">এখনকার শর্তে বাদ
 <div class="scroll"><table><tr><th>#</th><th>Change</th><th class="n">Left out after</th><th></th></tr>
 ${fixRes.list.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.lab)}</td><td class="n ${c.un===0?'good':c.un<fixRes.base?'':'bad'}">${c.un===0?'0 — complete':c.un}</td><td>${c.un<fixRes.base?`<button class="pri" data-fixa="${i}" style="min-height:34px;padding:2px 10px">Apply</button>`:''}</td></tr>`).join('')}
 </table></div>${fixRes.list.some(c=>c.un===0)?'':'<p class="hint">একটা বদলে সম্পূর্ণ হচ্ছে না। সবচেয়ে ভালোটা Apply করে আবার Find চাপুন — পরের বদল দেখাবে।</p>'}`:''}`}</div>`}
-function doApply(c){if(isLocked())return msg('🔒 আগে Unlock করুন');(Array.isArray(c)?c:[c]).forEach(x=>applyCh(S,x));fixRes=null;clearRoutine();save();msg('Applied — making routine…');setTimeout(()=>{generate();render();msg('Done: '+(S.unplaced.length?S.unplaced.length+' left out':'routine complete')+' (old one is in Saved Routines)')},30)}
+function doApply(c){if(isLocked())return msg('🔒 আগে Unlock করুন');(Array.isArray(c)?c:[c]).forEach(x=>applyCh(S,x));fixRes=null;wipeRoutine();save();msg('Applied — making routine…');setTimeout(()=>{generate();render();msg('Done: '+(S.unplaced.length?S.unplaced.length+' left out':'routine complete')+' (old one is in Saved Routines)')},30)}
 
 /* ---------- 2D. AUTO ASSIGN: class needs + who can teach -> app shares out ---------- */
 let autoProp=null;
@@ -1085,8 +1085,8 @@ function newYear(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap agai
  const nm=(document.getElementById('nyname').value||'Old year').trim(),cr=document.getElementById('nyr').checked,ct=document.getElementById('nyt').checked;
  S.lastBk=Date.now();dl('routine-'+nm.replace(/[^A-Za-z0-9-]+/g,'-')+'.json',JSON.stringify(S),'application/json');
  if(S.units.length&&!ct){snapshot(nm);const h=S.hist.find(x=>x.n===S.histN);if(h)h.star=true}
- if(ct){S.need=S.need||{};const SN=[...new Set([...subjList().map(y=>y.n),...S.assigns.filter(a=>!a.grp).map(a=>a.sub)])];S.secs.forEach(x=>SN.forEach(n=>{const v=lgNeed(x,n);if(v){S.need[x]=S.need[x]||{};S.need[x][n]=v}}));S.assigns=[];clearRoutine()}
- else if(cr)clearRoutine();
+ if(ct){S.need=S.need||{};const SN=[...new Set([...subjList().map(y=>y.n),...S.assigns.filter(a=>!a.grp).map(a=>a.sub)])];S.secs.forEach(x=>SN.forEach(n=>{const v=lgNeed(x,n);if(v){S.need[x]=S.need[x]||{};S.need[x][n]=v}}));S.assigns=[];wipeRoutine()}
+ else if(cr)wipeRoutine();
  save();tab='start';render();scrollTo(0,0);msg('New year started — '+nm+' saved')}
 
 /* ---------- RENDER + EVENTS ---------- */
@@ -1128,7 +1128,43 @@ async function saveFile(name,data,type){
  try{const b=data instanceof Blob?data:new Blob([data],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Downloading '+name)}catch(e){msg('Download blocked here')}}
 function dl(name,txt,type){saveFile(name,txt,type);return;try{const b=new Blob([txt],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Downloading '+name+' (যদি না হয়, Copy ব্যবহার করুন)')}catch(e){msg('Download blocked here — use Copy')}}
 function splitRow(l){return (l.includes('\t')?l.split('\t'):l.split(',')).map(x=>x.trim())}
-function clearRoutine(){S.units=[];S.unplaced=[];S.histCur=0}
+function wipeRoutine(){S.units=[];S.unplaced=[];S.histCur=0}
+/* Keep the made routine when data changes: drop only what is now wrong or extra, fit new periods into free slots */
+function clearRoutine(){syncRoutine()}
+function syncRoutine(){if(!S.units.length){S.unplaced=[];return}
+ const before=S.units.length,unBefore=(S.unplaced||[]).length;let dropped=0;
+ const secOcc={},tOcc={},dayCnt={},lineDay={};const ok=[];
+ const okSlot=(a,t,d,p)=>d<S.days.length&&p<S.days[d].p&&a.secs.every(x=>S.secs.includes(x)&&p<secP(x,d))&&!(t.off||[]).includes(d)&&!blocked(t,d,p);
+ const freeAt=(a,d,p)=>!tOcc[d+'|'+p+'|'+a.tid]&&a.secs.every(x=>{const e=secOcc[d+'|'+p+'|'+x];return !e||(a.grp&&e===a.grp)});
+ const take=(a,d,p)=>{tOcc[d+'|'+p+'|'+a.tid]=1;a.secs.forEach(x=>secOcc[d+'|'+p+'|'+x]=a.grp||'x');dayCnt[a.tid+'|'+d]=(dayCnt[a.tid+'|'+d]||0)+1;lineDay[a.id+'|'+d]=(lineDay[a.id+'|'+d]||0)+1};
+ S.units.slice().sort((x,y)=>x.d-y.d||x.p-y.p).forEach(u=>{const a=A(u.a),t=a&&T(a.tid);
+  if(!a||!t||!a.secs.length||!okSlot(a,t,u.d,u.p)||!freeAt(a,u.d,u.p)||(dayCnt[a.tid+'|'+u.d]||0)>=(+t.maxD||99)){dropped++;return}take(a,u.d,u.p);ok.push(u)});
+ let keep=ok;for(let k=0;k<2;k++)keep=keep.filter(u=>!u.h||keep.some(v=>v!==u&&v.h&&v.a===u.a&&v.d===u.d&&Math.abs(v.p-u.p)===1));
+ dropped+=ok.length-keep.length;
+ /* rebuild occupancy from what is kept */
+ for(const k in secOcc)delete secOcc[k];for(const k in tOcc)delete tOcc[k];for(const k in dayCnt)delete dayCnt[k];for(const k in lineDay)delete lineDay[k];
+ keep.forEach(u=>take(A(u.a),u.d,u.p));
+ let un=[];let placed=0,extra=0;const tWk={};keep.forEach(u=>{const a=A(u.a);tWk[a.tid]=(tWk[a.tid]||0)+1});
+ S.assigns.forEach(a=>{const t=T(a.tid);const dbl=isDbl(a),want=t&&a.secs.length&&a.sub?pwP(a):0;
+  let mine=keep.filter(u=>u.a===a.id),unN=un.filter(x=>x===a.id).length,have=mine.length+unN*(dbl?2:1);
+  while(have>want&&unN>0){un.splice(un.indexOf(a.id),1);unN--;have-=dbl?2:1}
+  if(have>want){const rm=mine.slice().sort((x,y)=>y.d-x.d||y.p-x.p).slice(0,have-want);keep=keep.filter(u=>!rm.includes(u));extra+=rm.length;
+   rm.forEach(u=>{delete tOcc[u.d+'|'+u.p+'|'+a.tid];a.secs.forEach(x=>delete secOcc[u.d+'|'+u.p+'|'+x]);dayCnt[a.tid+'|'+u.d]--;lineDay[a.id+'|'+u.d]--});have=want}
+  let miss=want-have;if(miss<=0)return;
+  const days=S.days.map((d,i)=>i).sort((x,y)=>(lineDay[a.id+'|'+x]||0)-(lineDay[a.id+'|'+y]||0)||x-y);
+  const tf=+S.tiffin;
+  while(miss>0){let spot=null;
+   if(!a.grp)for(const d of days){if((lineDay[a.id+'|'+d]||0)>=(+a.md||1)*(dbl?2:1))continue;
+    for(let p=0;p<S.days[d].p&&!spot;p++){const need=dbl?[p,p+1]:[p];if(dbl&&p+1===tf)continue;
+     if((dayCnt[a.tid+'|'+d]||0)+need.length>(+t.maxD||99)||(tWk[a.tid]||0)+need.length>(+t.maxW||99))break;
+     if(need.every(q=>okSlot(a,t,d,q)&&freeAt(a,d,q)))spot=[d,need]}
+    if(spot)break}
+   if(!spot){for(let k=0;k<Math.ceil(miss/(dbl?2:1));k++)un.push(a.id);break}
+   spot[1].forEach(q=>{const u={a:a.id,d:spot[0],p:q,...(dbl?{h:1}:{})};keep.push(u);take(a,spot[0],q);tWk[a.tid]=(tWk[a.tid]||0)+1});placed+=spot[1].length;miss-=spot[1].length;
+   days.sort((x,y)=>(lineDay[a.id+'|'+x]||0)-(lineDay[a.id+'|'+y]||0)||x-y)}});
+ S.units=keep;S.unplaced=un;selCell=null;
+ const unNew=un.length-unBefore;const parts=[];if(placed)parts.push(placed+' period(s) placed in free slots');if(dropped+extra)parts.push((dropped+extra)+' period(s) taken out');if(unNew>0)parts.push(unNew+' could not fit — see Empty Periods / Fix Suggestions');
+ if(parts.length){clearTimeout(syncRoutine.t);syncRoutine.t=setTimeout(()=>msg('Routine kept · '+parts.join(' · ')),450)}}
 
 document.addEventListener('click',e=>{const b=e.target.closest('button,a,td[data-cell]');if(!b)return;
 if(b.dataset.tab){tab=b.dataset.tab;selCell=null;render();scrollTo(0,0);return}
@@ -1176,7 +1212,7 @@ if(b.dataset.hdel){S.hist=(S.hist||[]).filter(h=>h.n!==+b.dataset.hdel);save();r
 if(b.dataset.hstar){const h=(S.hist||[]).find(x=>x.n===+b.dataset.hstar);if(h)h.star=!h.star;save();render();return}
 if(id==='hsave'){snapshot('Saved by me');save();render();msg('Saved as Routine #'+S.histCur);return}
 if(id==='gen'){msg('Making routine…');setTimeout(()=>{generate();render();msg(S.unplaced.length?S.unplaced.length+' classes could not fit — see list':'Routine ready')},30);return}
-if(id==='clr'){clearRoutine();save();render();return}
+if(id==='clr'){wipeRoutine();save();render();return}
 if(id==='prt'){try{window.print()}catch(e){msg('Print is blocked here — open the app file in Chrome to print')}return}
 if(id==='cpb'){S.lastBk=Date.now();save();copy(JSON.stringify(S),'Backup copied');return}
 if(id==='dlb'||id==='dlb2'){S.lastBk=Date.now();save();dl('routine-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(S),'application/json');if(id==='dlb2')render();return}
@@ -1209,7 +1245,7 @@ if(id==='tcapply'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again
 if(id==='tcbal'){TC.done='';tcBalance();render();return}
 if(id==='tcbalgo'){tcBalApply();return}
 if(id==='dvshare'||id==='dvcopy'||id==='dvopen'){shareLink(id);return}
-if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
+if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;wipeRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
 if(id==='xcancel'){xlPrev=null;render();return}
 if(id==='wipe'){if(b.dataset.sure){S={school:S.school,days:DEF_DAYS.map(([n,p])=>({n,p})),tiffin:4,secs:DEF_SECS.slice(),teachers:[],assigns:[],units:[],unplaced:[]};save();render();msg('Everything deleted')}else{b.dataset.sure=1;b.textContent='Tap again to confirm'}return}
 if(b.dataset.cell){cellTap(b.dataset.cell);return}
