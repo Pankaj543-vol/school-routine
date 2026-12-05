@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class Routine</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6fb;color:#111}
+header{background:#22356f;color:#fff;padding:10px 12px}header h1{margin:0;font-size:18px}header p{margin:2px 0 0;font-size:13px;opacity:.9}
+.days{display:flex;gap:4px;padding:8px;position:sticky;top:0;background:#f4f6fb;z-index:5}
+.days button{flex:1;padding:10px 0;font-size:15px;border:1px solid #9aa6c4;border-radius:8px;background:#fff;color:#22356f}
+.days button.on{background:#22356f;color:#fff;font-weight:700}
+.wrap{overflow:auto;max-height:calc(100vh - 120px);margin:0 8px 8px;border:1px solid #c9d0e2;border-radius:8px;background:#fff}
+table{border-collapse:separate;border-spacing:0;font-size:14px}
+th,td{border-right:1px solid #d9deea;border-bottom:1px solid #d9deea;padding:6px 5px;text-align:center;min-width:76px;white-space:nowrap}
+thead th{position:sticky;top:0;background:#e6ebf7;z-index:2}
+th.nm,td.nm{position:sticky;left:0;text-align:left;min-width:120px;max-width:140px;white-space:normal;background:#fff3dc;font-weight:700;z-index:1;border-right:2px solid #c98a1b}
+thead th.nm{z-index:3;background:#f6dfb3}
+td.c{background:#e3f6ec;color:#0b4d2c;font-weight:600}td.f{color:#9aa1b2}td.tf,th.tf{min-width:14px;background:#eef0f4;padding:0}
+td.tot{font-weight:700}
+.err{padding:20px;font-size:16px}
+</style></head><body>
+<header><h1 id="sch">Class Routine</h1><p id="sub"></p></header>
+<div class="days" id="days"></div>
+<div class="wrap"><table id="tb"></table></div>
+<script>
+(async function(){
+ var D=null;
+ try{var h=location.hash.slice(1);var m=h.match(/(?:^|&)([zj])=([^&]+)/);var b=m[2].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+  var bin=Uint8Array.from(atob(b),function(c){return c.charCodeAt(0)});var txt;
+  if(m[1]==='z'){var ds=new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'));txt=await new Response(ds).text()}else txt=new TextDecoder().decode(bin);
+  D=JSON.parse(txt)}catch(e){}
+ if(!D){document.getElementById('tb').outerHTML='<div class="err">This link is incomplete. Please ask for the routine link again.</div>';return}
+ var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+ document.getElementById('sch').textContent=D.s||'Class Routine';document.title=(D.s||'Class')+' — Routine';
+ document.getElementById('sub').textContent=(D.w?'With effect from '+D.w+' · ':'')+'Names stay fixed — slide sideways for more periods';
+ var FULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
+ var wd=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];var cur=D.d.findIndex(function(x){return x[0]===wd});if(cur<0)cur=0;
+ function draw(){
+  document.getElementById('days').innerHTML=D.d.map(function(x,i){return '<button data-i="'+i+'" class="'+(i===cur?'on':'')+'">'+esc(x[0])+'</button>'}).join('');
+  var np=D.d[cur][1],tf=D.t;var h='<thead><tr><th class="nm">'+esc(FULL[D.d[cur][0]]||D.d[cur][0])+'</th>';
+  for(var p=1;p<=np;p++){h+='<th>P'+p+'</th>';if(p===tf&&p<np)h+='<th class="tf"></th>'}h+='<th>Total</th></tr></thead><tbody>';
+  D.n.forEach(function(nm,ti){var row=D.c[ti][cur]||[];var n=0;h+='<tr><td class="nm">'+esc(nm)+'</td>';
+   for(var p=0;p<np;p++){var k=row[p];var v=(k===undefined||k===null||k<0)?'':D.u[k];if(v){n++;h+='<td class="c">'+esc(v)+'</td>'}else h+='<td class="f">—</td>';if(p+1===tf&&p+1<np)h+='<td class="tf"></td>'}
+   var off=(D.o[ti]||[]).indexOf(cur)>=0;h+='<td class="tot">'+(off?'Off':n)+'</td></tr>'});
+  document.getElementById('tb').innerHTML=h+'</tbody>'}
+ document.getElementById('days').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;cur=+b.dataset.i;draw();var w=document.querySelector('.wrap');w.scrollLeft=0;w.scrollTop=0});
+ draw();
+})();
+</script>
+</body></html>

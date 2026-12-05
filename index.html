@@ -933,7 +933,23 @@ const DAYFULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Fr
 function vDxl(){return `<h2>Day-wise Excel</h2>${noRoutine()}<p class="hint">পুরো সপ্তাহের রুটিন একটা Excel ফাইলে। প্রতিটা দিনের আলাদা শিট (Monday … Saturday)। বাঁদিকে টিচারদের নাম আটকে থাকে — আঙুল দিয়ে ডানে সরালে শুধু পিরিয়ড সরে।</p>
 <div class="card"><b>Send once, everyone can see every day</b><ol style="margin:6px 0;padding-left:20px"><li>নিচের বোতাম চাপুন — <b>Routine-day-wise.xlsx</b> নামবে।</li><li>WhatsApp-এ টিচারদের পাঠান।</li><li>তাঁরা ফোনে Excel বা Google Sheets-এ খুলে নিচের দিনের নামে চাপলেই সেই দিনের রুটিন।</li></ol>
 <button class="pri" id="dxlgo" ${S.units.length?'':'disabled'}>Download Day-wise Excel</button></div>
+<div class="card" style="border:2px solid var(--g2)"><b style="font-size:17px">📱 Share as a link (no app needed)</b><p class="hint" style="margin:4px 0 8px">লিংকটা WhatsApp-এ পাঠান। যেকোনো ফোনের Chrome-এ খুলবে — উপরে দিনের বোতাম (আজকের দিন নিজে থেকে বাছা), বাঁদিকে নাম সবসময় আটকে থাকে। <b>রুটিন বদলালে নতুন লিংক পাঠাতে হবে।</b> লিংক খুলতে ইন্টারনেট লাগবে।</p>
+<div class="row"><button class="pri" id="dvshare" ${S.units.length?'':'disabled'}>Share link</button><button id="dvcopy" ${S.units.length?'':'disabled'}>Copy link</button><button id="dvopen" ${S.units.length?'':'disabled'}>Open to check</button></div></div>
 <p class="hint">ঘরে লেখা থাকে কোন ক্লাস আর বিষয়, যেমন “VII-A Beng”। ফাঁকা ঘর = সেই পিরিয়ডে ক্লাস নেই। শেষ কলাম = সেদিন মোট কটা ক্লাস।</p>`}
+
+function viewData(){const o=occ(),U=[],UI={};const ix=v=>{if(!(v in UI)){UI[v]=U.length;U.push(v)}return UI[v]};const L=TS();
+ return {s:S.school,w:(S.sign||{}).wef||'',t:+S.tiffin||0,d:S.days.filter(d=>d.p).map(d=>[d.n,d.p]),n:L.map(t=>t.name),u:U,
+  o:L.map(t=>(t.off||[]).map(i=>S.days.filter((d,k)=>d.p&&k<i).length)),
+  c:L.map(t=>S.days.map((d,di)=>[d,di]).filter(x=>x[0].p).map(([d,di])=>{const r=[];for(let p=0;p<d.p;p++){const i=o.tch[di+'|'+p+'|'+t.id];const a=i===undefined?null:A(S.units[i].a);r.push(a?ix(a.secs.join('+')+' '+a.sub):-1)}while(r.length&&r[r.length-1]<0)r.pop();return r}))}}
+async function viewLink(){const js=JSON.stringify(viewData());let tag='j',bytes=new TextEncoder().encode(js);
+ try{if(window.CompressionStream){const st=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));bytes=new Uint8Array(await new Response(st).arrayBuffer());tag='z'}}catch(e){}
+ let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));const b64=btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const base=/github\.io$/.test(location.host)?new URL('view.html',location.href).href.split('#')[0]:'https://pankaj543-vol.github.io/school-routine/view.html';
+ return base+'#'+tag+'='+b64}
+async function shareLink(id){if(!S.units.length)return msg('Make the routine first');const url=await viewLink();
+ if(id==='dvopen'){window.open(url,'_blank');return}
+ if(id==='dvshare'&&navigator.share){try{await navigator.share({title:S.school+' — Routine',text:S.school+' — class routine (tap the day at the top):',url});return}catch(e){if(e&&e.name==='AbortError')return}}
+ copy(url,'Link copied — paste it in WhatsApp')}
 async function makeDayXl(){if(!S.units.length)return msg('Make the routine first');let X;try{X=await loadXL()}catch(e){return msg(e.message)}
  const o=occ(),wb=X.utils.book_new(),tf=+S.tiffin;
  S.days.forEach((d,di)=>{if(!d.p)return;const hd=['Teacher'];for(let p=1;p<=d.p;p++){hd.push('P'+p);if(p===tf&&p<d.p)hd.push('Tiffin')}hd.push('Total');
@@ -994,7 +1010,7 @@ function render(){nav();document.getElementById('hsub').textContent='রুট�
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
 const LOCKP=new Set(['newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
-const ALLOW=new Set(['dxlgo','dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
+const ALLOW=new Set(['dvshare','dvcopy','dvopen','dxlgo','dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
 async function sha(x){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x));return [...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=2166136261;for(const c of x){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return 'f'+h.toString(16)}}
@@ -1100,6 +1116,7 @@ if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
 if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
 if(id==='dxlgo'){makeDayXl();return}
+if(id==='dvshare'||id==='dvcopy'||id==='dvopen'){shareLink(id);return}
 if(id==='xuse'&&xlPrev){S.teachers=xlPrev.teachers;S.assigns=xlPrev.assigns;clearRoutine();xlPrev=null;save();render();msg(`${S.teachers.length} teachers and ${S.assigns.length} class lines loaded`);return}
 if(id==='xcancel'){xlPrev=null;render();return}
 if(id==='wipe'){if(b.dataset.sure){S={school:S.school,days:DEF_DAYS.map(([n,p])=>({n,p})),tiffin:4,secs:DEF_SECS.slice(),teachers:[],assigns:[],units:[],unplaced:[]};save();render();msg('Everything deleted')}else{b.dataset.sure=1;b.textContent='Tap again to confirm'}return}
