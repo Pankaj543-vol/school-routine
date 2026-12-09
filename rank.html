@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result Rank Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  body { font-family: "Noto Sans Bengali", "Nirmala UI", Vrinda, Arial, sans-serif; margin: 0; background: #f3f5f9; color: #111; }
+  header { background: #1f3b7a; color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 14px; opacity: .9; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  button, .filebtn { font-size: 16px; padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; font-family: inherit; }
+  .filebtn { background: #1f3b7a; color: #fff; display: inline-block; }
+  #dl { background: #157a3c; color: #fff; }
+  #dl:disabled { background: #9bb; cursor: not-allowed; }
+  #drop { border: 2px dashed #8aa; border-radius: 10px; padding: 22px; text-align: center; color: #456; margin-top: 10px; }
+  #drop.over { background: #e8f0ff; }
+  .bar { height: 18px; background: #e3e7ef; border-radius: 9px; overflow: hidden; flex: 1; min-width: 200px; }
+  .bar > div { height: 100%; width: 0; background: #1f3b7a; transition: width .2s; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { border: 1px solid #c9d0dc; padding: 5px 7px; text-align: left; }
+  th { background: #e9eef7; }
+  td input { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid transparent; background: transparent; padding: 2px; }
+  td input:hover, td input:focus { border-color: #8aa; background: #fff; }
+  td.num input { width: 70px; }
+  .ok { background: #e3f6e8; }
+  .chk { background: #fff4cc; }
+  .bad { background: #ffd9d9; }
+  .man { background: #dde9ff; }
+  .st { font-size: 13px; }
+  .small { font-size: 12px; color: #566; }
+  #warn div { padding: 6px 10px; border-radius: 6px; background: #ffe7c2; margin: 4px 0; }
+  .legend span { display: inline-block; padding: 2px 8px; border-radius: 5px; margin-right: 6px; font-size: 13px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল</h1>
+  <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
+</header>
+<main>
+  <div class="card">
+    <h2>১. এক ক্লাসের (এক সেকশনের) সব PDF বেছে দিন</h2>
+    <div class="row">
+      <label class="filebtn">PDF বেছে নিন<input id="files" type="file" accept="application/pdf,.pdf" multiple hidden></label>
+      <span class="small">Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
+    </div>
+    <div id="drop">অথবা PDF গুলো এখানে টেনে এনে ছেড়ে দিন</div>
+    <div class="row" style="margin-top:12px">
+      <label>নাম্বারের পাতা নম্বর: <input id="pageNo" type="number" value="3" min="1" max="20" style="width:60px;font-size:15px"></label>
+      <span class="small">(এই PDF-এ টোটাল ৩ নম্বর পাতায় থাকে। না পেলে টুল নিজে অন্য পাতায় খুঁজবে।)</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>Class: <select id="clsSel" style="font-size:15px"><option value="">(PDF থেকে)</option></select></label>
+      <label>Section: <input id="secIn" style="width:50px;font-size:15px" placeholder="auto"></label>
+      <span class="small">সাধারণত ফাঁকা রাখুন — PDF থেকে নিজে পড়বে। ভুল পড়লে এখানে বেছে দিন।</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>২. পড়া হচ্ছে</h2>
+    <div class="row"><div class="bar"><div id="barIn"></div></div><b id="prog">0 / 0</b></div>
+    <div id="msg" class="small" style="margin-top:6px">প্রথমবার চালালে ছবি পড়ার ফাইল নামতে একটু সময় লাগে (ইন্টারনেট লাগবে)।</div>
+  </div>
+
+  <div class="card">
+    <h2>৩. মিলিয়ে নিন</h2>
+    <div class="legend small">
+      <span class="ok">সবুজ = তিনভাবে মিলেছে</span>
+      <span class="chk">হলুদ = দুভাবে মিলেছে, একবার দেখে নিন</span>
+      <span class="bad">লাল = পড়া যায়নি, নিজে বসান</span>
+      <span class="man">নীল = আপনি বসিয়েছেন</span>
+    </div>
+    <p class="small">নাম, রোল বা টোটাল ভুল থাকলে ঘরে ক্লিক করে ঠিক করে দিন — র‍্যাংক নিজে থেকে বদলে যাবে। দুজনের টোটাল সমান হলে পুরনো রোল যার ছোট, সে আগে।</p>
+    <div id="warn"></div>
+    <div id="tableWrap"></div>
+  </div>
+
+  <div class="card">
+    <h2>৪. Excel</h2>
+    <div class="row">
+      <button id="dl" disabled>Download Excel</button>
+      <span id="dlInfo" class="small"></span>
+    </div>
+    <div class="two" style="margin-top:12px">
+      <div><b id="leftTitle">পুরনো রোল অনুযায়ী</b><div id="prevL"></div></div>
+      <div><b id="rightTitle">নতুন রোল (র‍্যাংক)</b><div id="prevR"></div></div>
+    </div>
+  </div>
+</main>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
+let students = [];   // one per PDF
+let classFull = null;
+
+const $ = id => document.getElementById(id);
+
+// ---------- OCR text helpers ----------
+const CHARMAP = { "$":"5","S":"5","s":"5","O":"0","o":"0","Q":"0","D":"0","l":"1","I":"1","|":"1","i":"1","!":"1","B":"8","Z":"2","z":"2","g":"9","q":"9" };
+function toDigits(tok) {
+  // turn a token that looks like a number (with a few misread letters) into digits
+  let t = tok.replace(/[^\w$|!.]/g, "");
+  if (!t) return null;
+  let mapped = "", digits = 0;
+  for (const c of t) {
+    if (/[0-9]/.test(c)) { mapped += c; digits++; }
+    else if (c === ".") mapped += c;
+    else if (CHARMAP[c] !== undefined) mapped += CHARMAP[c];
+    else return null;
+  }
+  if (digits === 0 || !/^\d+(\.\d+)?$/.test(mapped)) return null;
+  return mapped;
+}
+
+function parseTotalLine(text) {
+  // e.g. "Total 211 297 508/1200 42.33%"  (OCR may give "$08) 1200", "508/120", etc.)
+  const pIdx = text.lastIndexOf("%");
+  if (pIdx < 0) return null;
+  const before = text.slice(0, pIdx);
+  const toks = before.split(/[\s\/(),\[\]{}]+/).filter(Boolean);
+  const nums = [];
+  for (const tk of toks) { const d = toDigits(tk); if (d !== null) nums.push(d); }
+  if (nums.length < 2) return null;
+  let pct = nums.pop();
+  pct = parseFloat(pct.includes(".") ? pct : (pct.length > 2 ? pct.slice(0, -2) + "." + pct.slice(-2) : pct));
+  const ints = nums.filter(n => !n.includes(".")).map(Number);
+  return { pct, ints, raw: text.trim() };
+}
+
+function headerInfo(text) {
+  const lines = text.split("\n").map(s => s.trim()).filter(Boolean);
+  let cls = null, sec = null, roll = null, name = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/Class\W*([A-Za-z1|]{1,5})\W+Sec\w*\W*([A-Z0-9])\W+Rol+\W*([0-9OolIS$]{1,4})/i);
+    if (m) {
+      cls = m[1].toUpperCase().replace(/[L1]/g, "I");
+      sec = m[2].toUpperCase();
+      roll = parseInt(toDigits(m[3]) || "", 10);
+      if (isNaN(roll)) roll = null;
+      if (i > 0) name = lines[i - 1];
+      break;
+    }
+  }
+  if (name) name = name.replace(/[^A-Za-z .'-]/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+  return { cls, sec, roll, name };
+}
+
+// ---------- PDF + OCR ----------
+async function renderPage(pdf, pno, header) {
+  const page = await pdf.getPage(pno);
+  const v1 = page.getViewport({ scale: 1 });
+  // whole page at 1600 px wide; the header strip (name / class / roll) bigger, at 3200 px wide
+  const scale = (header ? 3200 : 1600) / v1.width;
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vp.width * (header ? 0.62 : 1)); canvas.height = Math.round(vp.height * (header ? 0.09 : 1));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  // make it black & white: removes the coloured background and helps reading digits
+  const im = ctx.getImageData(0, 0, canvas.width, canvas.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.min(d[i], d[i + 1], d[i + 2]) < 140 ? 0 : 255;
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(im, 0, 0);
+  return canvas;
+}
+
+async function readStudent(file, worker, prefPage) {
+  const s = { file: file.name, name: "", roll: null, cls: null, sec: null, total: null, full: null, pct: null, ints: [], raw: "", status: "bad", note: "" };
+  let pdf;
+  try { pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; }
+  catch (e) { s.note = "PDF খোলা যায়নি"; return s; }
+  const n = pdf.numPages;
+  const order = [prefPage, prefPage + 1, prefPage - 1];
+  for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
+  for (const p of order) {
+    if (p < 1 || p > n) continue;
+    const canvas = await renderPage(pdf, p);
+    const { data } = await worker.recognize(canvas);
+    const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
+    const pctLines = lines.filter(l => l.includes("%"));
+    if (pctLines.length < 3) { canvas.width = canvas.height = 0; continue; }   // not the marks page
+    // header: top-left part only (keeps the QR code out)
+    const hc = await renderPage(pdf, p, true);
+    const hdr = await worker.recognize(hc);
+    hc.width = hc.height = 0;
+    Object.assign(s, headerInfo(hdr.data.text));
+    if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
+    const tl = parseTotalLine(pctLines[pctLines.length - 1]);
+    if (tl) { s.pct = tl.pct; s.ints = tl.ints; s.raw = tl.raw; }
+    s.page = p;
+    // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
+    const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])\b/i);
+    if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
+    canvas.width = canvas.height = 0;
+    break;
+  }
+  if (!s.raw) s.note = "নাম্বারের পাতা পাওয়া যায়নি";
+  pdf.destroy();
+  return s;
+}
+
+// decide the total using three checks: written total, sum of S.E. columns, % x full marks
+function decide(s, full) {
+  if (s.status === "man") return;
+  const ints = s.ints.slice();
+  let tRead = null, F = null, se = [];
+  // find full marks token
+  let fi = -1;
+  for (let i = ints.length - 1; i >= 0; i--) { if (full && ints[i] === full) { fi = i; break; } }
+  if (fi === -1 && ints.length >= 2) {
+    // merged token like 50811200 (slash read as 1) -> split
+    const last = String(ints[ints.length - 1]);
+    if (full && last.length > String(full).length + 1 && last.endsWith(String(full))) {
+      let tpart = last.slice(0, last.length - String(full).length);
+      if (tpart.endsWith("1") && tpart.length > 1) tpart = tpart.slice(0, -1);
+      ints[ints.length - 1] = Number(tpart); ints.push(full); fi = ints.length - 1;
+    } else fi = ints.length - 1;
+  }
+  if (fi >= 1) { F = full || ints[fi]; tRead = ints[fi - 1]; se = ints.slice(0, fi - 1); }
+  else if (fi === 0) { F = full || ints[0]; }
+  const seSum = se.length ? se.reduce((a, b) => a + b, 0) : null;
+  const tPct = (s.pct != null && F) ? Math.round(s.pct * F / 100) : null;
+  const pctOk = v => v != null && tPct != null && s.pct != null && Math.abs(v / F * 100 - s.pct) < 0.01;
+  const votes = [tRead, seSum].filter(v => v != null);
+  let val = null, agree = 0;
+  if (tRead != null && seSum != null && tRead === seSum) { val = tRead; agree = 2 + (pctOk(tRead) ? 1 : 0); }
+  else if (pctOk(tRead)) { val = tRead; agree = 2; }
+  else if (pctOk(seSum)) { val = seSum; agree = 2; }
+  else if (tPct != null && s.pct > 0) { val = tPct; agree = 1; }
+  s.full = F; s.total = val;
+  if (val == null) { s.status = "bad"; s.note = s.note || "টোটাল পড়া যায়নি"; }
+  else if (agree >= 3) { s.status = "ok"; s.note = ""; }
+  else if (agree === 2) { s.status = "chk"; s.note = "দুভাবে মিলেছে"; }
+  else { s.status = "bad"; s.note = "শুধু % থেকে আন্দাজ — মিলিয়ে নিন"; }
+  if (!s.roll || !s.name) { if (s.status === "ok") s.status = "chk"; s.note = (s.note ? s.note + "; " : "") + (!s.roll ? "রোল পড়া যায়নি" : "নাম পড়া যায়নি"); if (!s.roll) s.status = "bad"; }
+}
+
+function mode(arr) {
+  const c = {}; let best = null, bc = 0;
+  for (const v of arr) { c[v] = (c[v] || 0) + 1; if (c[v] > bc) { bc = c[v]; best = v; } }
+  return best;
+}
+
+function finalize() {
+  // full marks of the class: the most common value that fits written total and %
+  const fs = [];
+  for (const s of students) {
+    const ints = s.ints;
+    for (let i = 1; i < ints.length; i++) {
+      if (ints[i] >= 100 && s.pct && Math.abs(ints[i - 1] / ints[i] * 100 - s.pct) < 0.01) fs.push(ints[i]);
+    }
+  }
+  // also: when written total = sum of S.E. columns, full marks = total x 100 / %  (rounded to 50)
+  for (const s of students) {
+    const ints = s.ints;
+    for (let i = 2; i < ints.length; i++) {
+      const se = ints.slice(0, i).reduce((a, b) => a + b, 0) - ints[i - 1];
+      if (ints[i - 1] > 0 && se === ints[i - 1] && s.pct > 0) {
+        const f = Math.round(ints[i - 1] * 100 / s.pct / 50) * 50;
+        if (f >= 100) fs.push(f);
+      }
+    }
+  }
+  if (!fs.length) for (const s of students) if (s.ints.length >= 2 && s.ints[s.ints.length - 1] >= 100) fs.push(s.ints[s.ints.length - 1]);
+  classFull = fs.length ? Number(mode(fs)) : null;
+  students.forEach(s => decide(s, classFull));
+}
+
+// ---------- ranking + table ----------
+function ranked() {
+  const ok = students.filter(s => s.total != null && s.roll != null);
+  ok.sort((a, b) => (b.total - a.total) || (a.roll - b.roll));
+  ok.forEach((s, i) => s.newRoll = i + 1);
+  students.filter(s => !ok.includes(s)).forEach(s => s.newRoll = null);
+  return ok;
+}
+function byOldRoll() { return students.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
+function clsInfo() {
+  const cls = $("clsSel").value || mode(students.map(s => s.cls).filter(c => ROMAN.includes(c))) || "";
+  const sec = $("secIn").value.trim().toUpperCase() || mode(students.map(s => s.sec).filter(Boolean)) || "";
+  const i = ROMAN.indexOf(cls);
+  const next = i >= 0 && i < ROMAN.length - 1 ? ROMAN[i + 1] : (cls ? cls + "+1" : "");
+  return { cls, sec, next };
+}
+
+function esc(t) { return String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function draw() {
+  const r = ranked();
+  const { cls, sec, next } = clsInfo();
+  const list = byOldRoll();
+  let h = `<table><tr><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
+  for (const s of list) {
+    const idx = students.indexOf(s);
+    h += `<tr class="${s.status}">
+      <td class="num"><input data-i="${idx}" data-k="roll" value="${esc(s.roll)}"></td>
+      <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>
+      <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
+      <td>${s.pct != null ? s.pct + "%" : ""}</td>
+      <td><b>${s.newRoll ?? ""}</b></td>
+      <td class="st">${esc(s.note || "ঠিক আছে")}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
+  }
+  h += "</table>";
+  $("tableWrap").innerHTML = h;
+  $("tableWrap").querySelectorAll("input").forEach(inp => inp.addEventListener("change", onEdit));
+
+  // warnings
+  const w = [];
+  const rolls = students.map(s => s.roll).filter(v => v != null);
+  const dup = [...new Set(rolls.filter((v, i) => rolls.indexOf(v) !== i))];
+  if (dup.length) w.push("একই রোল দুবার এসেছে: " + dup.join(", ") + " — একই PDF দুবার দেওয়া হয়নি তো?");
+  if (rolls.length) {
+    const max = Math.max(...rolls), miss = [];
+    for (let i = 1; i <= max; i++) if (!rolls.includes(i)) miss.push(i);
+    if (miss.length) w.push("এই রোলগুলোর PDF নেই: " + miss.join(", "));
+  }
+  const clsSet = [...new Set(students.filter(s => ROMAN.includes(s.cls) && s.sec).map(s => s.cls + "-" + s.sec))];
+  if (clsSet.length > 1) w.push("একাধিক ক্লাস/সেকশন মিশে গেছে: " + clsSet.join(", "));
+  const nr = students.filter(s => s.newRoll == null).length;
+  if (nr) w.push(nr + " জনের টোটাল বা রোল নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
+  if (classFull) w.unshift("পূর্ণমান ধরা হয়েছে: " + classFull);
+  w.unshift(`Class ${cls || "?"}${sec ? " Section " + sec : ""}  →  নতুন ক্লাস ${next || "?"}   (ক্লাস ভুল হলে ওপরের Class ঘরে বেছে দিন)`);
+  $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("");
+
+  // preview
+  $("leftTitle").textContent = `Class ${cls} — পুরনো রোল অনুযায়ী`;
+  $("rightTitle").textContent = `Class ${next} — নতুন রোল (র‍্যাংক)`;
+  $("prevL").innerHTML = "<table><tr><th>Class " + esc(cls) + " Roll</th><th>Name</th><th>Total</th></tr>" + list.map(s => `<tr><td>${esc(s.roll)}</td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("") + "</table>";
+  $("prevR").innerHTML = "<table><tr><th>Class " + esc(next) + " New Roll</th><th>Name</th><th>Total</th></tr>" + r.map(s => `<tr><td><b>${s.newRoll}</b></td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("") + "</table>";
+  $("dl").disabled = !r.length;
+  const nBad = students.filter(s => s.status === "bad").length, nChk = students.filter(s => s.status === "chk").length;
+  $("dlInfo").textContent = `${students.length} জন • সবুজ ${students.length - nBad - nChk} • হলুদ ${nChk} • লাল ${nBad}`;
+}
+
+function onEdit(e) {
+  const s = students[+e.target.dataset.i], k = e.target.dataset.k, v = e.target.value.trim();
+  if (k === "name") s.name = v.toUpperCase();
+  else { const n = parseInt(v, 10); s[k] = isNaN(n) ? null : n; }
+  if (k === "total") { s.status = s.total != null ? "man" : "bad"; s.note = s.total != null ? "আপনি বসিয়েছেন" : "টোটাল নেই"; }
+  if (k === "roll" && s.roll != null && s.status === "bad" && s.total != null) { s.status = "man"; s.note = "আপনি বসিয়েছেন"; }
+  draw();
+}
+
+// ---------- Excel ----------
+function downloadExcel() {
+  const r = ranked();
+  const { cls, sec, next } = clsInfo();
+  const list = byOldRoll();
+  const year = new Date().getFullYear();
+  const rows = [];
+  rows.push([`Class ${cls}${sec ? " Section " + sec : ""} Result ${year}  ->  Promoted to Class ${next}`]);
+  rows.push([]);
+  rows.push([`Class ${cls} Roll`, "Name", "Total", "", `Class ${next} New Roll`, "Name", "Total"]);
+  const n = Math.max(list.length, r.length);
+  for (let i = 0; i < n; i++) {
+    const a = list[i], b = r[i];
+    rows.push([a ? a.roll : "", a ? a.name : "", a ? a.total : "", "", b ? b.newRoll : "", b ? b.name : "", b ? b.total : ""]);
+  }
+  const notR = students.filter(s => s.newRoll == null);
+  if (notR.length) {
+    rows.push([]);
+    rows.push(["Not ranked (total or roll missing):"]);
+    notR.forEach(s => rows.push([s.roll ?? "", s.name, s.total ?? "", "", "", s.file]));
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 8 }, { wch: 3 }, { wch: 18 }, { wch: 28 }, { wch: 8 }];
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Rank");
+  XLSX.writeFile(wb, `Class ${cls}${sec ? " " + sec : ""} Rank ${year}.xlsx`);
+}
+$("dl").addEventListener("click", downloadExcel);
+ROMAN.forEach(r => { const o = document.createElement("option"); o.value = o.textContent = r; $("clsSel").appendChild(o); });
+$("clsSel").addEventListener("change", () => students.length && draw());
+$("secIn").addEventListener("change", () => students.length && draw());
+
+// ---------- run ----------
+let busy = false;
+async function run(fileList) {
+  const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (!files.length || busy) return;
+  busy = true;
+  students = []; $("tableWrap").innerHTML = ""; $("warn").innerHTML = "";
+  const total = files.length; let done = 0;
+  const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (done / total * 100) + "%"; };
+  upd();
+  $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হচ্ছে…";
+  const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2), total));
+  const workers = [];
+  try {
+    for (let i = 0; i < nw; i++) workers.push(await Tesseract.createWorker("eng"));
+  } catch (e) {
+    $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হলো না। ইন্টারনেট চালু আছে কিনা দেখে পাতাটা আবার খুলুন। (" + e + ")";
+    busy = false; return;
+  }
+  $("msg").textContent = "পড়া হচ্ছে… এই পাতা বন্ধ করবেন না।";
+  const pref = parseInt($("pageNo").value, 10) || 3;
+  let next = 0;
+  const out = new Array(total);
+  await Promise.all(workers.map(async w => {
+    while (next < total) {
+      const i = next++;
+      try { out[i] = await readStudent(files[i], w, pref); }
+      catch (e) { out[i] = { file: files[i].name, name: "", roll: null, total: null, ints: [], raw: "", status: "bad", note: "সমস্যা: " + e.message }; }
+      done++; upd();
+    }
+  }));
+  for (const w of workers) await w.terminate();
+  students = out;
+  finalize();
+  draw();
+  $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান।";
+  busy = false;
+}
+$("files").addEventListener("change", e => run(e.target.files));
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files); });
+</script>
+</body>
+</html>
