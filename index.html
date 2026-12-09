@@ -103,8 +103,8 @@ const slotsPerSec=()=>S.days.reduce((s,d)=>s+d.p,0);
 const secP=(sec,d)=>{const L=num((S.secLast||{})[sec]);const dp=S.days[d]?S.days[d].p:0;return L===null?dp:Math.min(dp,L)};
 const secSlots=sec=>S.days.reduce((t,_,d)=>t+secP(sec,d),0);
 
-const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['tc','Teacher Change'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['dxl','Day-wise Excel'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
-const TGRP={tc:2,dxl:3,start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
+const TABS=[['start','0. Start Here'],['setup','1. Setup'],['teachers','2. Teachers'],['slist','1B. Subject List'],['joins','1C. Joined Sections'],['easy','2A. Easy Entry'],['groups','2B. Choice Groups'],['order','2C. Teacher Order'],['grid','2D. Lesson Grid'],['secp','1A. Section Periods'],['cond','3B. Teacher Conditions'],['make','4. Make Routine'],['empty','Empty Periods'],['fix','Fix Suggestions'],['hist','Saved Routines'],['tc','Teacher Change'],['class','Class-wise'],['teacher','Teacher-wise'],['master','Master Chart'],['sign','Signature and Date'],['csum','Teacher Class List'],['tsum','Teacher Summary'],['mpdf','Master PDF'],['tpdf','Teacher PDF (A4)'],['dxl','Day-wise Excel'],['excel','Excel Download / Upload'],['backup','Backup / Export'],['newyr','New Year'],['lock','🔒 Lock']];
+const TGRP={joins:0,tc:2,dxl:3,start:2,newyr:4,grid:1,auto:1,csum:3,fix:2,order:1,groups:1,hist:2,setup:1,teachers:1,slist:1,easy:1,subjects:1,byt:1,secp:1,cond:1,make:2,empty:2,class:3,teacher:3,master:3,tsum:3};
 const SUBC=['#ffe1e1','#ffedd2','#fff6c7','#e3f7d4','#d6f5ee','#d9ecff','#e4e2ff','#f6dcf7','#ffe0ec','#e9f1d0','#dff1f7','#f1e6d6'];
 function subCol(n){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return SUBC[h%SUBC.length]}
 function nav(){document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="tg${TGRP[k]||4} ${tab===k?'on':''}">${l}</button>`).join('')}
@@ -325,7 +325,7 @@ function autoUse(){S.assigns=S.assigns.filter(a=>!a.auto);let n=0;autoProp.forEa
 
 /* ---------- LESSON GRID: classes x subjects, numbers + teachers in one place ---------- */
 function lgLines(sec,sub){return S.assigns.filter(a=>!a.grp&&a.secs.includes(sec)&&a.sub===sub)}
-function lgTog(sec,sub){return [...new Set(lgLines(sec,sub).flatMap(a=>a.secs).filter(x=>x!==sec))]}
+function lgTog(sec,sub){return [...new Set([...lgLines(sec,sub).filter(a=>!a.jid||a.jt!=='part').flatMap(a=>a.secs),...(S.joins||[]).filter(j=>j.secs[0]===sec&&(j.type==='week'||(j.type==='sub'&&j.sub===sub))).flatMap(j=>j.secs)])].filter(x=>x!==sec)}
 function lgSib(sec){const c=sec.split('-')[0];return S.secs.filter(x=>x!==sec&&x.split('-')[0]===c)}
 function lgNeed(sec,sub){const v=((S.need||{})[sec]||{})[sub];return v?+v:lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0)}
 function lgState(sec,sub){const n=lgNeed(sec,sub),g=lgLines(sec,sub).reduce((t,a)=>t+(+a.pw||0),0);if(!n&&!g)return '';if(g<n)return 'pink';if(g>n&&n)return 'over';return 'ok'}
@@ -343,9 +343,9 @@ function vGrid(){const lv=view.lgl||'V–VIII';const rows=lv==='All'?S.secs:S.se
   panel=`<div class="card" id="lgpanel" style="border:2px solid var(--g1)"><div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(sec)} — ${esc(sub)}</b><button id="lgclose">Close</button></div>
 <p style="margin:4px 0">Needed <b>${n||'—'}</b> · given <b class="${g<n?'bad':'good'}">${g}</b>${g<n?` · <span class="bad">${n-g} left</span>`:''}</p>
 <p class="hint" style="margin:6px 0">যে টিচারকে যতগুলো দিতে চান, তাঁর পাশের ঘরে সংখ্যা লিখুন (একাধিক জনকে দেওয়া যায়)। ঘর খালি করলে বাদ।</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px">${(view.lgall?C:C.filter(c=>c.same||c.sub2||ls.some(a=>a.tid===c.t.id))).map(c=>{const ln=ls.find(a=>a.tid===c.t.id);return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:4px 6px;border-radius:8px;background:${ln?'#dff5e8':'transparent'};border-bottom:1px solid var(--line)">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px">${(view.lgall?C:C.filter(c=>c.same||c.sub2||ls.some(a=>a.tid===c.t.id))).map(c=>{const ln=ls.find(a=>a.tid===c.t.id&&a.jt!=='part');return `<div style="display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;padding:4px 6px;border-radius:8px;background:${ln?'#dff5e8':'transparent'};border-bottom:1px solid var(--line)">
 <span>${c.same?'✓ ':c.sub2?'• ':''}<b>${esc(c.t.name)}</b><br><span class="hint" style="margin:0">${c.l}/${c.t.maxW}${c.incls?' · in this class':''}</span></span><input type="number" min="0" data-lgt="${c.t.id}" value="${ln?ln.pw:''}" placeholder="—" style="width:64px;min-height:38px;font-size:16px;text-align:center"></div>`}).join('')}</div>
-${S.secs.length>1?`<div style="margin-top:10px;padding:8px;border:1px dashed #6b3fa0;border-radius:8px;background:#f6f0ff"><b>⇄ Teach together (one teacher, same period)</b><div class="secs" style="margin-top:4px">${[...new Set([...lgSib(sec),...lgTog(sec,sub)])].map(x=>`<label><input type="checkbox" data-lgm="${esc(x)}" ${lgTog(sec,sub).includes(x)?'checked':''}> ${esc(sec)} + ${esc(x)}</label>`).join('')}<select data-lgm2="1" style="max-width:220px"><option value="">+ any other section</option>${S.secs.filter(x=>x!==sec&&!lgSib(sec).includes(x)&&!lgTog(sec,sub).includes(x)).map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><p class="hint" style="margin:4px 0 0">যেকোনো ক্লাসের যেকোনো সেকশন জোড়া যায়, দুইয়ের বেশিও। টিক দিলে সেকশনগুলো একসঙ্গে বসবে — একই টিচার, একই পিরিয়ড। সব ঘরেই একই টিচার দেখাবে, আর পিরিয়ড প্রতিটা সেকশনেই গোনা হবে।</p></div>`:''}
+${lgTog(sec,sub).length?`<p style="margin:8px 0 0;color:#6b3fa0"><b>⇄ Together with ${esc(lgTog(sec,sub).join(', '))}</b></p>`:''}${ls.filter(a=>a.jt==='part').map(a=>`<p style="margin:6px 0 0;color:#6b3fa0"><b>⇄ ${a.pw} period(s) together: ${esc(a.secs.join(' + '))} · ${esc((T(a.tid)||{}).name||'')}</b></p>`).join('')}<p class="hint" style="margin:6px 0 0">দুই বা বেশি সেকশন একসঙ্গে পড়াতে: <button data-tab="joins">1C. Joined Sections</button></p>
 <div class="row" style="margin-top:8px"><button id="lgall">${view.lgall?'Show only likely teachers':'Show all teachers'}</button></div>
 <p class="hint">✓ = এই স্তরে এই বিষয় পড়ান · • = অন্য স্তরে এই বিষয় পড়ান · পাশে এখনকার মোট / সর্বোচ্চ।</p></div>`}
  return `<h2>Lesson Grid</h2><p class="hint">সারিতে ক্লাস, কলামে বিষয়। ঘরে সপ্তাহে কটা লিখুন, তারপর নিচের বোতামে টিচার দিন। ক্লাসের পাশে <b>Periods in week</b> = সপ্তাহে মোট পিরিয়ড, <b>Given to teachers</b> = টিচারদের দেওয়া হয়েছে কটা (নিচে কটা বাকি)। <span style="background:#ffd9e2;padding:0 4px">গোলাপি</span> = টিচার কম/নেই · <span style="background:#dff5e8;padding:0 4px">সবুজ</span> = সম্পূর্ণ · <span style="background:#ffe7c2;padding:0 4px">কমলা</span> = বেশি দেওয়া।</p>
@@ -932,6 +932,44 @@ ${subs.map(c=>{const st=lgState(x,c),ls=lgLines(x,c),bg=st==='pink'?'#ffd9e2':st
 
 
 
+
+/* ---------- JOINED SECTIONS: whole week / one subject / some periods ---------- */
+let JF={secs:[],type:'week',sub:'',n:2,tid:''};
+function jName(j){return j.secs.join(' + ')+' · '+(j.type==='week'?'Whole week (all subjects)':j.type==='sub'?j.sub+' (all periods)':`${j.sub} · ${j.n} period${j.n>1?'s':''} a week together · ${esc((T(j.tid)||{}).name||'')}`)}
+function setNeed(x,sub,v){S.need=S.need||{};S.need[x]=S.need[x]||{};if(!S.need[x][sub])S.need[x][sub]=v}
+function addJoin(){const f=JF;if(f.secs.length<2)return msg('Tick at least 2 sections');const P=f.secs[0],O=f.secs.slice(1);const j={id:uid(),secs:[...f.secs],type:f.type,saved:[],added:[],red:[]};
+ const linesOf=(x,sub)=>S.assigns.filter(a=>!a.grp&&a.secs.includes(x)&&a.sub===sub);
+ if(f.type==='part'){if(!f.sub)return msg('Pick a subject');const n=Math.max(1,Math.round(+f.n)||0);if(!f.tid)return msg('Pick the teacher');
+  j.sub=f.sub;j.n=n;j.tid=f.tid;
+  f.secs.forEach(x=>{const ls=linesOf(x,f.sub).filter(a=>!a.jid);setNeed(x,f.sub,ls.reduce((t,a)=>t+(+a.pw||0),0)||n);const L=ls.find(a=>a.tid===f.tid&&a.secs.length===1)||ls.find(a=>a.secs.length===1);
+   if(L){const k=Math.min(n,+L.pw||0);if(k>=+L.pw){j.saved.push(JSON.parse(JSON.stringify(L)));S.assigns=S.assigns.filter(a=>a!==L)}else{L.pw=+L.pw-k;j.red.push({id:L.id,n:k})}}});
+  S.assigns.push({id:uid(),tid:f.tid,secs:[...f.secs],sub:f.sub,pw:n,md:1,jid:j.id,jt:'part'})}
+ else{const subs=f.type==='week'?[...new Set(S.assigns.filter(a=>!a.grp&&a.secs.includes(P)).map(a=>a.sub))]:[f.sub];if(f.type==='sub'){if(!f.sub)return msg('Pick a subject');j.sub=f.sub}
+  if(!subs.length)return msg(P+' has no teachers given yet — give teachers to '+P+' first (Lesson Grid)');
+  subs.forEach(sub=>{const PL=linesOf(P,sub).filter(a=>!a.jid||a.jt!=='part');if(!PL.length)return;O.forEach(o=>{
+   S.assigns.filter(a=>!a.grp&&a.sub===sub&&a.secs.length===1&&a.secs[0]===o).forEach(a=>{j.saved.push(JSON.parse(JSON.stringify(a)));S.assigns=S.assigns.filter(b=>b!==a)});
+   setNeed(o,sub,PL.reduce((t,a)=>t+(+a.pw||0),0));PL.forEach(a=>{if(!a.secs.includes(o)){a.secs.push(o);j.added.push({id:a.id,o})}})})})}
+ S.joins=S.joins||[];S.joins.push(j);JF={secs:[],type:f.type,sub:'',n:2,tid:''};const hadR=S.units.length>0;clearRoutine();save();render();msg('Joined: '+jName(j).replace(/<[^>]+>/g,''));
+ if(hadR){const miss=S.assigns.filter(a=>a.secs.length>1&&j.secs.every(x=>a.secs.includes(x))).reduce((n,a)=>n+(S.unplaced||[]).filter(x=>x===a.id).length,0);if(miss)setTimeout(()=>msg(`Joined, but ${miss} joined period(s) found no free slot where all sections are free — press 4. Make Routine to make the routine again`),700)}}
+function delJoin(id){const j=(S.joins||[]).find(x=>x.id===id);if(!j)return;
+ if(j.type==='part'){S.assigns=S.assigns.filter(a=>a.jid!==j.id);j.red.forEach(r=>{const L=A(r.id);if(L)L.pw=+L.pw+r.n})}
+ else j.added.forEach(r=>{const L=A(r.id);if(L)L.secs=L.secs.filter(x=>x!==r.o)});
+ j.saved.forEach(a=>{if(!A(a.id))S.assigns.push(a);else S.assigns.push({...a,id:uid()})});
+ S.joins=S.joins.filter(x=>x!==j);clearRoutine();save();render();msg('Separated — each section has its own teacher again')}
+function vJoins(){const f=JF,js=S.joins||[];const subs=f.secs.length?[...new Set(f.secs.flatMap(x=>[...subjFor(x),...S.assigns.filter(a=>a.secs.includes(x)&&!a.grp).map(a=>a.sub)]))]:[];
+ const tch=f.sub?TS().filter(t=>S.assigns.some(a=>a.tid===t.id&&a.sub===f.sub&&a.secs.some(x=>f.secs.includes(x)))):[];
+ const other=S.assigns.filter(a=>!a.grp&&a.secs.length>1&&!js.some(j=>j.added.some(r=>r.id===a.id)||a.jid===j.id));
+ return `<h2>1C. Joined Sections</h2><p class="hint">দুই বা তার বেশি সেকশন একসঙ্গে বসলে (একই টিচার, একই পিরিয়ড) এখানে দিন। তিন রকম: <b>সারা সপ্তাহ</b>, <b>একটা বিষয়ের সব পিরিয়ড</b>, বা <b>একটা বিষয়ের সপ্তাহে কয়েকটা পিরিয়ড</b>। মুছলে আগের মতো আলাদা হয়ে যায়, নিজের টিচারও ফিরে আসে।</p>
+<div class="card"><b style="font-size:17px">Joins now</b>${js.length?js.map(j=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)"><span style="color:#3c2a80"><b>⇄ ${jName(j)}</b></span><button class="dan" data-jdel="${j.id}">✕ Separate</button></div>`).join(''):'<p class="hint">এখনও কোনো জোড়া নেই।</p>'}</div>
+<div class="card" style="border:2px solid #6b3fa0"><b style="font-size:17px">+ Add a join</b>
+<p style="margin:8px 0 4px"><b>1. Sections</b> (tick 2 or more — the first ticked one is the main section)</p><div class="secs">${S.secs.map(x=>`<label style="${f.secs.includes(x)?'background:#efe6ff;border-color:#6b3fa0':''}"><input type="checkbox" data-jsec="${esc(x)}" ${f.secs.includes(x)?'checked':''}> ${esc(x)}</label>`).join('')}</div>
+<p style="margin:10px 0 4px"><b>2. How</b></p><div class="secs">${[['week','Whole week — all subjects'],['sub','One subject — all its periods'],['part','One subject — some periods a week']].map(([k,l])=>`<label style="${f.type===k?'background:#efe6ff;border-color:#6b3fa0':''}"><input type="radio" name="jtype" data-jtype="${k}" ${f.type===k?"checked":""} style="width:auto;min-height:0"> ${l}</label>`).join('')}</div>
+${f.type!=='week'?`<p style="margin:10px 0 4px"><b>3. Subject</b></p><select data-jf="sub"><option value="">— pick —</option>${subs.map(x=>`<option ${f.sub===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:''}
+${f.type==='part'?`<p style="margin:10px 0 4px"><b>4. How many periods a week together, and who teaches</b></p><div class="row"><input type="number" min="1" data-jf="n" value="${f.n}" style="width:80px;font-size:17px"><select data-jf="tid"><option value="">— teacher —</option>${(tch.length?tch:TS()).map(t=>`<option value="${t.id}" ${f.tid===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div><p class="hint">যেমন বাংলা ৬টা, তার ২টো একসঙ্গে → এখানে 2। বাকি ৪টে প্রতিটা সেকশনে নিজের টিচারের কাছে থাকবে।</p>`:''}
+${f.type==='week'?'<p class="hint">প্রথম টিক দেওয়া সেকশনের সব বিষয়ের টিচার বাকিগুলোতেও বসবে। অন্য সেকশনের নিজের টিচারের লাইন জমা থাকবে — জোড়া মুছলে ফিরে আসবে।</p>':''}
+<div class="row" style="margin-top:10px"><button class="pri" id="jadd">Join</button></div></div>
+${other.length?`<div class="card"><b>Other joined lines</b><p class="hint" style="margin:4px 0">আগে Lesson Grid থেকে জোড়া হয়েছিল। ভুল সেকশনের পাশে ✕ চাপলে সেটা আলাদা হবে।</p>${other.map(a=>`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(a.sub)}</b> · ${esc((T(a.tid)||{}).name||'')} · ${a.pw}/week<br>${a.secs.map((x,i)=>`<span style="display:inline-block;margin:3px 4px 0 0;padding:3px 8px;border:1px solid #6b3fa0;border-radius:8px">${esc(x)}${i?` <button data-jcut="${a.id}|${esc(x)}" style="min-height:0;padding:0 6px">✕</button>`:''}</span>`).join('')}</div>`).join('')}</div>`:''}`}
+
 /* ---------- TEACHER CHANGE: leave / join, same periods, subject must match, then balance ---------- */
 let TC={left:[],join:[],plan:null,force:{},bal:null,done:''};
 const bandOf=sec=>(BANDS.find(b=>b[1].includes(sec.split('-')[0]))||[''])[0];
@@ -1093,12 +1131,12 @@ function newYear(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap agai
  save();tab='start';render();scrollTo(0,0);msg('New year started — '+nm+' saved')}
 
 /* ---------- RENDER + EVENTS ---------- */
-const V={tc:vTc,dxl:vDxl,start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
+const V={joins:vJoins,tc:vTc,dxl:vDxl,start:vStart,newyr:vNewYr,grid:vGrid,auto:vAuto,csum:vCSum,fix:vFix,order:vOrder,groups:vGroups,lock:vLock,hist:vHist,slist:vSubjList,easy:vEasy,sign:vSign,tsum:vTSum,mpdf:vMPdf,tpdf:vTPdf,secp:vSecP,excel:vExcel,cond:vCond,setup:vSetup,teachers:vTeachers,subjects:vSubjects,byt:vByT,empty:vEmpty,make:vMake,class:vClass,teacher:vTeacher,master:vMaster,backup:vBackup};
 function render(){nav();document.getElementById('hsub').textContent='রুটিন তৈরির অ্যাপ'+(S.school?' — '+S.school:'');const app=document.getElementById('app');app.innerHTML=V[tab]();
  if(isLocked()&&LOCKP.has(tab)){app.insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff4e5;border-color:#d4600f;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>🔒 <b>Data is locked.</b> দেখা যাবে, বদলানো যাবে না।</span><button data-tab="lock" class="pri">Unlock</button></div>`);
   app.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.dataset.tab||ALLOW.has(el.id))return;el.disabled=true;el.style.opacity='.55'})}}
 /* ---------- LOCK WITH PASSWORD ---------- */
-const LOCKP=new Set(['tc','newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
+const LOCKP=new Set(['joins','tc','newyr','grid','auto','order','groups','setup','teachers','slist','easy','subjects','byt','secp','cond','excel','backup']);
 const ALLOW=new Set(['dvshare','dvcopy','dvopen','dxlgo','dlb2','vez','vbt','ezprev','eznext','xdl','cpb','dlb','cpx','dlx','tplt','tpla']);
 let unlocked=false,lockMsg='',newRec='';
 const isLocked=()=>!!(S.lock&&!unlocked);
@@ -1152,7 +1190,7 @@ function syncRoutine(){if(!S.units.length){S.unplaced=[];return}
   let mine=keep.filter(u=>u.a===a.id),unN=un.filter(x=>x===a.id).length,have=mine.length+unN*(dbl?2:1);
   while(have>want&&unN>0){un.splice(un.indexOf(a.id),1);unN--;have-=dbl?2:1}
   if(have>want){const rm=mine.slice().sort((x,y)=>y.d-x.d||y.p-x.p).slice(0,have-want);keep=keep.filter(u=>!rm.includes(u));extra+=rm.length;
-   rm.forEach(u=>{delete tOcc[u.d+'|'+u.p+'|'+a.tid];a.secs.forEach(x=>delete secOcc[u.d+'|'+u.p+'|'+x]);dayCnt[a.tid+'|'+u.d]--;lineDay[a.id+'|'+u.d]--});have=want}
+   rm.forEach(u=>{tWk[a.tid]--;delete tOcc[u.d+'|'+u.p+'|'+a.tid];a.secs.forEach(x=>delete secOcc[u.d+'|'+u.p+'|'+x]);dayCnt[a.tid+'|'+u.d]--;lineDay[a.id+'|'+u.d]--});have=want}
   let miss=want-have;if(miss<=0)return;
   const days=S.days.map((d,i)=>i).sort((x,y)=>(lineDay[a.id+'|'+x]||0)-(lineDay[a.id+'|'+y]||0)||x-y);
   const tf=+S.tiffin;
@@ -1241,6 +1279,9 @@ if(id==='tpgo'){msg('Making PDF…');makeTeacherPdf();return}
 if(id==='spset'){const c=document.getElementById('spcls').value,v=document.getElementById('spval').value;S.secLast=S.secLast||{};S.secs.filter(x=>x.split('-')[0]===c).forEach(x=>{if(v==='')delete S.secLast[x];else S.secLast[x]=Math.max(1,+v||1)});clearRoutine();save();render();msg('Class '+c+(v===''?': all periods':': up to P'+v));return}
 if(id==='xdl'){xlDownload();return}
 if(id==='dxlgo'){makeDayXl();return}
+if(id==='jadd'){addJoin();return}
+if(b.dataset.jdel){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again';return}delJoin(b.dataset.jdel);return}
+if(b.dataset.jcut){const [aid,x]=b.dataset.jcut.split('|');const a=A(aid);if(a){a.secs=a.secs.filter(y=>y!==x);clearRoutine();save();render();msg(x+' separated — give it its own teacher in Lesson Grid')}return}
 if(id==='tcadd'){TC.join.push({name:'',subs:[],maxW:30,maxD:6,type:'Permanent'});TC.plan=null;TC.done='';render();return}
 if(b.dataset.tcdel!==undefined){TC.join.splice(+b.dataset.tcdel,1);TC.plan=null;render();return}
 if(id==='tcplan'){TC.done='';tcPlan();render();return}
@@ -1282,6 +1323,9 @@ function trySwap(i1,c1,i2,c2,dry){
  if(dry){S.units=keep;return ''}
  save();return 'Swapped'}
 document.addEventListener('change',e=>{const el=e.target;
+if(el.dataset.jsec){const x=el.dataset.jsec;JF.secs=el.checked?[...JF.secs,x]:JF.secs.filter(y=>y!==x);render();return}
+if(el.dataset.jtype){JF.type=el.dataset.jtype;render();return}
+if(el.dataset.jf){JF[el.dataset.jf]=el.value;if(el.dataset.jf==='sub')render();return}
 if(el.dataset.tcl){const id=el.dataset.tcl;TC.left=el.checked?[...TC.left,id]:TC.left.filter(x=>x!==id);TC.plan=null;TC.done='';render();return}
 if(el.dataset.tcj){const [i,f]=el.dataset.tcj.split('|');TC.join[+i][f]=el.value;TC.plan=null;return}
 if(el.dataset.tcs){const [i,sb]=el.dataset.tcs.split('|');const j=TC.join[+i];j.subs=el.checked?[...(j.subs||[]),sb]:(j.subs||[]).filter(x=>x!==sb);TC.plan=null;render();return}
@@ -1316,7 +1360,7 @@ if(el.id==='ansec'){view.an=el.value;render();return}
 if(el.id==='atsel'){view.at=el.value;render();return}
 if(el.dataset.lgn){const [sec,sub]=el.dataset.lgn.split('|');S.need=S.need||{};S.need[sec]=S.need[sec]||{};const v=Math.max(0,Math.round(+el.value)||0);
  if(v){const others=subjList().map(x=>x.n).filter(k=>k!==sub).reduce((t,k)=>t+lgNeed(sec,k),0);if(others+v>secSlots(sec)){msg(`${sec}: সপ্তাহে ${secSlots(sec)}টা পিরিয়ড — আর ${Math.max(0,secSlots(sec)-others)}টা দেওয়া যাবে`);el.value=S.need[sec][sub]||'';return}S.need[sec][sub]=v}else delete S.need[sec][sub];save();render();return}
-if(el.dataset.lgt){const [sec,sub]=view.lg.split('|');const tid=el.dataset.lgt,v=Math.max(0,Math.round(+el.value)||0);const ln=lgLines(sec,sub).find(a=>a.tid===tid);
+if(el.dataset.lgt){const [sec,sub]=view.lg.split('|');const tid=el.dataset.lgt,v=Math.max(0,Math.round(+el.value)||0);const ln=lgLines(sec,sub).find(a=>a.tid===tid&&a.jt!=='part');
  if(!v){if(ln)S.assigns=S.assigns.filter(a=>a!==ln)}else if(ln){ln.pw=v;delete ln.auto}else S.assigns.push({id:uid(),tid,secs:[sec,...lgTog(sec,sub)],sub,pw:v,md:1});clearRoutine();save();render();return}
 if(el.dataset.lgm||el.dataset.lgm2){const [sec,sub]=view.lg.split('|');const o=el.dataset.lgm||el.value;if(!o)return;const on=el.dataset.lgm2?true:el.checked;
  if(on){const mine=lgLines(sec,sub);if(!mine.length){if(el.dataset.lgm)el.checked=false;else el.value='';msg('আগে নিচে টিচারের পাশে সংখ্যা লিখুন, তারপর টিক দিন');return}
