@@ -624,6 +624,19 @@ function decide(s, full) {
   else if (pctOk(tRead)) { val = tRead; agree = se.length ? 2 : 3; }
   else if (pctOk(seSum)) { val = seSum; agree = 2; }
   else if (tPct != null && s.pct > 0) { val = tPct; agree = 1; }
+  // a number that gives exactly the printed % is the total — also inside run-together numbers like "61400" (= 6 / 1400) or "4101400"
+  if (agree < 3 && full && s.pct != null) {
+    const tol = pctTol(s), fs = String(full), c = [];
+    for (const v of s.ints) {
+      if (v < full && Math.abs(v / full * 100 - s.pct) < tol) c.push(v);
+      const t = String(v);
+      if (t.length > fs.length && t.endsWith(fs)) {
+        const a1 = t.slice(0, -fs.length);
+        for (const x of [a1, a1.length > 1 && a1.endsWith("1") ? a1.slice(0, -1) : null]) if (x && Math.abs(+x / full * 100 - s.pct) < tol) c.push(+x);
+      }
+    }
+    if (c.length) { val = c[c.length - 1]; F = full; agree = 3; }
+  }
   s.full = F; s.total = val;
   if (val == null) { s.status = "bad"; s.note = s.note || "টোটাল পড়া যায়নি"; }
   else if (agree >= 3) { s.status = "ok"; s.note = ""; }
@@ -680,9 +693,10 @@ function load() {
       students = d.students; activeCls = d.activeCls || "";
       students.forEach(s => { if (!s.year) s.year = yearFrom(s.file); });
       // results saved by an older version: work the totals out again with the newer checks
-      const old = students.filter(s => s.pctDec == null && s.raw && !s.fixed);
+      students.filter(s => s.pctDec == null && s.raw && !s.fixed).forEach(s => { const tl = parseTotalLine(s.raw); if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; } });
+      // totals not yet sure (red / yellow): check them again with the newest rules — no PDF needed
+      const old = students.filter(s => s.raw && !s.fixed && s.status !== "man" && s.status !== "ok");
       if (old.length) {
-        old.forEach(s => { const tl = parseTotalLine(s.raw); if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; } });
         const byCls = {};
         old.forEach(s => (byCls[s.cls] = byCls[s.cls] || []).push(s));
         Object.values(byCls).forEach(list => finalize(list));
