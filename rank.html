@@ -682,7 +682,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, fixed: s.fixed, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, fixed: s.fixed, totText: s.totText, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -694,6 +694,12 @@ function load() {
       students.forEach(s => { if (!s.year) s.year = yearFrom(s.file); });
       // results saved by an older version: work the totals out again with the newer checks
       students.filter(s => s.pctDec == null && s.raw && !s.fixed).forEach(s => { const tl = parseTotalLine(s.raw); if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; } });
+      // taught-card rows not sure yet: work the total box out again
+      students.filter(s => s.fixed && s.status === "chk").forEach(s => {
+        const toks = s.totText ? s.totText.split(" ") : ((String(s.raw || "").split("  ")[0].match(/\d+/g)) || null);
+        const r = tplTotal(toks, s.pct, s.pctDec);
+        if (r && r.ok) { s.total = r.total; s.full = r.full; s.status = s.roll != null ? (s.name ? "ok" : "chk") : "bad"; s.note = s.name ? "" : "নাম পড়া যায়নি"; }
+      });
       // totals not yet sure (red / yellow): check them again with the newest rules — no PDF needed
       const old = students.filter(s => s.raw && !s.fixed && s.status !== "man" && s.status !== "ok");
       if (old.length) {
@@ -1231,9 +1237,10 @@ function parseField(k, t) {
   }
   if (k === "roll") { for (const tok of t.split(/[\s:;,.()]+/)) { const d = toDigits(tok); if (d && /^\d{1,4}$/.test(d)) return parseInt(d, 10); } return null; }
   if (k === "total") {
-    const nums = (t.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").match(/\d+(\.\d+)?/g) || []).map(Number).filter(n => Number.isInteger(n));
-    if (!nums.length) return null;
-    return { total: nums[0], full: nums.length > 1 && nums[1] >= nums[0] && nums[1] >= 100 ? nums[1] : null };
+    const toks = (t.match(/\d+/g) || []);
+    if (!toks.length) return null;
+    const nums = toks.map(Number);
+    return { total: nums[0], full: nums.length > 1 && nums[1] >= nums[0] && nums[1] >= 100 ? nums[1] : null, toks };
   }
   if (k === "pct") {
     const m = t.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").match(/(\d{1,3}(?:\.\d+)?)\s*%/) || t.match(/(\d{1,3}\.\d+)/);
@@ -1253,6 +1260,25 @@ function parseField(k, t) {
   if (k === "school") { const l = t.split("\n").map(x => x.trim()).sort((a, b) => b.length - a.length)[0] || ""; return l.replace(/[^A-Za-z0-9 .()&'-]/g, "").trim().toUpperCase() || null; }
   return t;
 }
+function tplTotal(toks, pct, dec) {
+  if (!toks || !toks.length) return null;
+  const tol = pct != null ? 0.5 * Math.pow(10, -(dec || 0)) + 0.001 : 0;
+  const pairs = [];
+  const trim1 = x => (x.length > 1 && x.endsWith("1") ? x.slice(0, -1) : null);
+  const lead1 = x => (x.length > 3 && x.startsWith("1") ? x.slice(1) : null);
+  if (toks.length >= 2) {
+    const a = toks[0], b = toks[1];
+    for (const A of [a, trim1(a)]) for (const B of [b, lead1(b)]) if (A && B) pairs.push([+A, +B]);
+  }
+  const one = toks.length >= 2 ? toks[0] + toks[1] : toks[0];
+  for (let L = 3; L <= 4; L++) if (one.length > L) {
+    const A = one.slice(0, -L), B = one.slice(-L);
+    for (const x of [A, trim1(A)]) if (x) pairs.push([+x, +B]);
+  }
+  const good = pairs.filter(([T, F]) => F >= 100 && T <= F && (pct == null || Math.abs(T / F * 100 - pct) < tol));
+  if (pct != null && good.length) return { total: good[0][0], full: good[0][1], ok: true };
+  return { total: +toks[0], full: toks.length > 1 && +toks[1] >= +toks[0] && +toks[1] >= 100 ? +toks[1] : null, ok: false };
+}
 // one student by a taught card; base = pages before this card
 async function readTplCard(pdf, base, T, worker, file) {
   const s = blankStudent(`${file.name} — পাতা ${base + 1}`);
@@ -1268,17 +1294,19 @@ async function readTplCard(pdf, base, T, worker, file) {
   s.name = got.name || "";
   s.roll = got.roll != null ? got.roll : null;
   if (got.subj) s.subj = got.subj;
-  const tt = got.total || {}, pp = got.pct || null;
+  const pp = got.pct || null;
+  const tt = (got.total && tplTotal(got.total.toks, pp ? pp.p : null, pp ? pp.dec : 0)) || {};
+  s.totText = got.total ? got.total.toks.join(" ") : "";
   s.full = tt.full || T.full || null;
   s.pct = pp ? pp.p : null; s.pctDec = pp ? pp.dec : null;
   let total = tt.total != null ? tt.total : null;
   const tol = pp ? 0.5 * Math.pow(10, -(pp.dec || 0)) + 0.001 : 0;
   if (total != null && s.full && pp) { s.status = Math.abs(total / s.full * 100 - pp.p) < tol ? "ok" : "chk"; s.note = s.status === "ok" ? "" : "টোটাল আর শতকরা মেলেনি — দেখে নিন"; }
   else if (total == null && pp && s.full) { total = Math.round(pp.p * s.full / 100); s.status = "chk"; s.note = "শতকরা থেকে হিসেব — দেখে নিন"; }
-  else if (total != null) { s.status = "chk"; s.note = "শতকরা পড়া যায়নি — দেখে নিন"; }
+  else if (total != null) { s.status = "chk"; s.note = pp ? "পূর্ণমান পড়া যায়নি — দেখে নিন" : "শতকরা পড়া যায়নি — দেখে নিন"; }
   else { s.status = "bad"; s.note = "টোটাল পড়া যায়নি"; }
   s.total = total;
-  s.raw = [got.total ? `${tt.total}${tt.full ? " / " + tt.full : ""}` : "", pp ? pp.p + "%" : ""].filter(Boolean).join("  ");
+  s.raw = [s.totText ? `টোটালের ঘর: ${s.totText}` : "", pp ? pp.p + "%" : ""].filter(Boolean).join("  ");
   if (s.roll == null) { s.status = "bad"; s.note = (s.note ? s.note + "; " : "") + "রোল পড়া যায়নি"; }
   if (!s.name && s.status === "ok") { s.status = "chk"; s.note = "নাম পড়া যায়নি"; }
   s.year = yearFrom(file.name);
