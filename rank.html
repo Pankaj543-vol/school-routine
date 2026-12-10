@@ -6,7 +6,7 @@
 <title>Result Rank Tool</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
   body { font-family: "Noto Sans Bengali", "Nirmala UI", Vrinda, Arial, sans-serif; margin: 0; background: #f3f5f9; color: #111; }
   header { background: #1f3b7a; color: #fff; padding: 14px 20px; }
@@ -40,6 +40,13 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
   h2 { font-size: 18px; margin: 0 0 8px; }
+  h3 { font-size: 16px; margin: 14px 0 6px; color: #1f3b7a; }
+  .savedbox { margin: 0 0 10px; font-size: 15px; }
+  .chip { display: inline-block; background: #eef2f9; border: 1px solid #c9d0dc; border-radius: 16px; padding: 3px 6px 3px 10px; margin: 3px; }
+  .chip.on { background: #1f3b7a; } .chip.on a { color: #fff; font-weight: bold; }
+  .chip a { color: #1f3b7a; text-decoration: none; }
+  .del { font-size: 12px; padding: 2px 8px; background: #c0392b; color: #fff; border-radius: 10px; margin-left: 4px; }
+  .newt th { background: #dcefd0; } .topt th { background: #ffe699; }
 </style>
 </head>
 <body>
@@ -49,7 +56,8 @@
 </header>
 <main>
   <div class="card">
-    <h2>১. এক ক্লাসের (এক সেকশনের) সব PDF বেছে দিন</h2>
+    <h2>১. এক ক্লাসের সব PDF বেছে দিন (এক সেকশন বা দুই সেকশন একসঙ্গে)</h2>
+    <div id="saved" class="savedbox"></div>
     <div class="row">
       <label class="filebtn">PDF বেছে নিন<input id="files" type="file" accept="application/pdf,.pdf" multiple hidden></label>
       <span class="small">Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
@@ -61,8 +69,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <label>Class: <select id="clsSel" style="font-size:15px"><option value="">(PDF থেকে)</option></select></label>
-      <label>Section: <input id="secIn" style="width:50px;font-size:15px" placeholder="auto"></label>
-      <span class="small">সাধারণত ফাঁকা রাখুন — PDF থেকে নিজে পড়বে। ভুল পড়লে এখানে বেছে দিন।</span>
+      <span class="small">সাধারণত ফাঁকা রাখুন — PDF থেকে নিজে পড়বে। ভুল পড়লে এখানে বেছে দিন। সেকশন (A / B) নিচের তালিকায় ঠিক করা যায়।</span>
     </div>
   </div>
 
@@ -91,10 +98,8 @@
       <button id="dl" disabled>Download Excel</button>
       <span id="dlInfo" class="small"></span>
     </div>
-    <div class="two" style="margin-top:12px">
-      <div><b id="leftTitle">পুরনো রোল অনুযায়ী</b><div id="prevL"></div></div>
-      <div><b id="rightTitle">নতুন রোল (র‍্যাংক)</b><div id="prevR"></div></div>
-    </div>
+    <p class="small">Excel-এ প্রতিটা সেকশনের আলাদা পাতা থাকবে, আর দুই সেকশন জমা থাকলে "Top 10" পাতা (সব সেকশন মিলিয়ে প্রথম দশ জন; সমান টোটাল হলে একই র‍্যাংক, ১০ নম্বরে সমান হলে সবাই থাকবে)।</p>
+    <div id="prev" style="margin-top:8px"></div>
   </div>
 </main>
 
@@ -103,7 +108,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
 let students = [];   // one per PDF
-let classFull = null;
 
 const $ = id => document.getElementById(id);
 
@@ -203,7 +207,7 @@ async function readStudent(file, worker, prefPage) {
     if (tl) { s.pct = tl.pct; s.ints = tl.ints; s.raw = tl.raw; }
     s.page = p;
     // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
-    const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])\b/i);
+    const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
     if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
     canvas.width = canvas.height = 0;
     break;
@@ -255,7 +259,7 @@ function mode(arr) {
   return best;
 }
 
-function finalize() {
+function finalize(students) {
   // full marks of the class: the most common value that fits written total and %
   const fs = [];
   for (const s of students) {
@@ -276,117 +280,240 @@ function finalize() {
     }
   }
   if (!fs.length) for (const s of students) if (s.ints.length >= 2 && s.ints[s.ints.length - 1] >= 100) fs.push(s.ints[s.ints.length - 1]);
-  classFull = fs.length ? Number(mode(fs)) : null;
+  const classFull = fs.length ? Number(mode(fs)) : null;
   students.forEach(s => decide(s, classFull));
 }
 
-// ---------- ranking + table ----------
-function ranked() {
-  const ok = students.filter(s => s.total != null && s.roll != null);
-  ok.sort((a, b) => (b.total - a.total) || (a.roll - b.roll));
-  ok.forEach((s, i) => s.newRoll = i + 1);
-  students.filter(s => !ok.includes(s)).forEach(s => s.newRoll = null);
-  return ok;
+// ---------- saved results (kept in this computer's Chrome) ----------
+const STORE = "resultRankTool.v1";
+let activeCls = "";
+let lastBatch = [];
+function save() {
+  try {
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
+  } catch (e) { /* storage not available — works for this session only */ }
 }
-function byOldRoll() { return students.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
-function clsInfo() {
-  const cls = $("clsSel").value || mode(students.map(s => s.cls).filter(c => ROMAN.includes(c))) || "";
-  const sec = $("secIn").value.trim().toUpperCase() || mode(students.map(s => s.sec).filter(Boolean)) || "";
-  const i = ROMAN.indexOf(cls);
-  const next = i >= 0 && i < ROMAN.length - 1 ? ROMAN[i + 1] : (cls ? cls + "+1" : "");
-  return { cls, sec, next };
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (d && Array.isArray(d.students)) { students = d.students; activeCls = d.activeCls || ""; }
+  } catch (e) { students = []; }
+}
+const keyOf = s => (s.cls || "?") + "-" + (s.sec || "?");
+function groupsOf(cls) {
+  const g = {};
+  for (const s of students) if ((s.cls || "?") === cls) (g[s.sec || "?"] = g[s.sec || "?"] || []).push(s);
+  return Object.keys(g).sort().map(sec => ({ sec, list: g[sec] }));
+}
+function nextOf(cls) { const i = ROMAN.indexOf(cls); return i >= 0 && i < ROMAN.length - 1 ? ROMAN[i + 1] : (cls ? cls + "+1" : "?"); }
+
+// ---------- ranking ----------
+// new roll inside each section: higher total first; equal total -> smaller old roll first
+function rankAll() {
+  students.forEach(s => s.newRoll = null);
+  const g = {};
+  for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec) (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
+  for (const k in g) { g[k].sort((a, b) => (b.total - a.total) || (a.roll - b.roll)); g[k].forEach((s, i) => s.newRoll = i + 1); }
+}
+function rankedList(list) { return list.filter(s => s.newRoll != null).sort((a, b) => a.newRoll - b.newRoll); }
+function byOldRoll(list) { return list.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
+// top 10 of all sections of a class; equal totals share a rank, and everyone tied at 10th is kept
+function top10(cls) {
+  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null)
+    .sort((a, b) => (b.total - a.total) || String(a.sec).localeCompare(String(b.sec)) || (a.roll - b.roll));
+  const out = [];
+  all.forEach((s, i) => {
+    const rk = (i > 0 && all[i - 1].total === s.total) ? out[i - 1].rank : i + 1;
+    if (rk <= 10) out.push({ rank: rk, s });
+  });
+  return out;
 }
 
 function esc(t) { return String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
+function drawSaved() {
+  const g = {};
+  for (const s of students) g[keyOf(s)] = (g[keyOf(s)] || 0) + 1;
+  const keys = Object.keys(g).sort((a, b) => ROMAN.indexOf(a.split("-")[0]) - ROMAN.indexOf(b.split("-")[0]) || a.localeCompare(b));
+  if (!keys.length) { $("saved").innerHTML = '<span class="small">এখনো কিছু জমা নেই।</span>'; return; }
+  $("saved").innerHTML = "জমা আছে: " + keys.map(k => {
+    const cls = k.split("-")[0];
+    return `<span class="chip${cls === activeCls ? " on" : ""}"><a href="#" data-view="${esc(cls)}">Class ${esc(k)} (${g[k]} জন)</a> <button class="del" data-del="${esc(k)}">মুছুন</button></span>`;
+  }).join(" ");
+  $("saved").querySelectorAll("[data-view]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); activeCls = a.dataset.view; save(); draw(); }));
+  $("saved").querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.del;
+    if (!confirm(`Class ${k}-এর জমা ফল মুছে দেবেন? (আবার PDF দিয়ে করা যাবে)`)) return;
+    students = students.filter(s => keyOf(s) !== k);
+    if (!students.some(s => (s.cls || "?") === activeCls)) activeCls = students.length ? (students[0].cls || "?") : "";
+    save(); draw();
+  }));
+}
+
 function draw() {
-  const r = ranked();
-  const { cls, sec, next } = clsInfo();
-  const list = byOldRoll();
-  let h = `<table><tr><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
-  for (const s of list) {
-    const idx = students.indexOf(s);
-    h += `<tr class="${s.status}">
-      <td class="num"><input data-i="${idx}" data-k="roll" value="${esc(s.roll)}"></td>
-      <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>
-      <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
-      <td>${s.pct != null ? s.pct + "%" : ""}</td>
-      <td><b>${s.newRoll ?? ""}</b></td>
-      <td class="st">${esc(s.note || "ঠিক আছে")}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
+  rankAll();
+  drawSaved();
+  const cls = activeCls, next = nextOf(cls);
+  const groups = groupsOf(cls);
+  const mine = students.filter(s => (s.cls || "?") === cls);
+  if (!mine.length) { $("tableWrap").innerHTML = ""; $("warn").innerHTML = ""; $("prev").innerHTML = ""; $("dl").disabled = true; $("dlInfo").textContent = ""; return; }
+
+  let h = "";
+  for (const { sec, list } of groups) {
+    h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} (${list.length} জন)</h3>`;
+    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
+    for (const s of byOldRoll(list)) {
+      const idx = students.indexOf(s);
+      h += `<tr class="${s.status}">
+        <td class="num"><input data-i="${idx}" data-k="sec" value="${esc(s.sec)}" style="width:40px"></td>
+        <td class="num"><input data-i="${idx}" data-k="roll" value="${esc(s.roll)}"></td>
+        <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>
+        <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
+        <td>${s.pct != null ? s.pct + "%" : ""}</td>
+        <td><b>${s.newRoll ?? ""}</b></td>
+        <td class="st">${esc(s.note || "ঠিক আছে")}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
+    }
+    h += "</table>";
   }
-  h += "</table>";
   $("tableWrap").innerHTML = h;
   $("tableWrap").querySelectorAll("input").forEach(inp => inp.addEventListener("change", onEdit));
 
-  // warnings
-  const w = [];
-  const rolls = students.map(s => s.roll).filter(v => v != null);
-  const dup = [...new Set(rolls.filter((v, i) => rolls.indexOf(v) !== i))];
-  if (dup.length) w.push("একই রোল দুবার এসেছে: " + dup.join(", ") + " — একই PDF দুবার দেওয়া হয়নি তো?");
-  if (rolls.length) {
-    const max = Math.max(...rolls), miss = [];
-    for (let i = 1; i <= max; i++) if (!rolls.includes(i)) miss.push(i);
-    if (miss.length) w.push("এই রোলগুলোর PDF নেই: " + miss.join(", "));
+  // warnings, section by section
+  const w = [`Class ${cls} → নতুন ক্লাস ${next}   (ক্লাস ভুল হলে ওপরের Class ঘরে বেছে দিন)`];
+  const fulls = [...new Set(mine.map(s => s.full).filter(Boolean))];
+  if (fulls.length) w.push("পূর্ণমান ধরা হয়েছে: " + fulls.join(", "));
+  for (const { sec, list } of groups) {
+    const rolls = list.map(s => s.roll).filter(v => v != null);
+    const dup = [...new Set(rolls.filter((v, i) => rolls.indexOf(v) !== i))];
+    if (dup.length) w.push(`Section ${sec}: একই রোল দুবার এসেছে: ${dup.join(", ")} — একই PDF দুবার দেওয়া হয়নি তো?`);
+    if (rolls.length) {
+      const max = Math.max(...rolls), miss = [];
+      for (let i = 1; i <= max; i++) if (!rolls.includes(i)) miss.push(i);
+      if (miss.length) w.push(`Section ${sec}: এই রোলগুলোর PDF নেই: ${miss.join(", ")}`);
+    }
   }
-  const clsSet = [...new Set(students.filter(s => ROMAN.includes(s.cls) && s.sec).map(s => s.cls + "-" + s.sec))];
-  if (clsSet.length > 1) w.push("একাধিক ক্লাস/সেকশন মিশে গেছে: " + clsSet.join(", "));
-  const nr = students.filter(s => s.newRoll == null).length;
-  if (nr) w.push(nr + " জনের টোটাল বা রোল নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
-  if (classFull) w.unshift("পূর্ণমান ধরা হয়েছে: " + classFull);
-  w.unshift(`Class ${cls || "?"}${sec ? " Section " + sec : ""}  →  নতুন ক্লাস ${next || "?"}   (ক্লাস ভুল হলে ওপরের Class ঘরে বেছে দিন)`);
+  if (groups.some(g => g.sec === "?")) w.push("কয়েকজনের সেকশন পড়া যায়নি — Section ঘরে A / B বসিয়ে দিন।");
+  const nr = mine.filter(s => s.newRoll == null).length;
+  if (nr) w.push(nr + " জনের টোটাল, রোল বা সেকশন নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
   $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("");
 
-  // preview
-  $("leftTitle").textContent = `Class ${cls} — পুরনো রোল অনুযায়ী`;
-  $("rightTitle").textContent = `Class ${next} — নতুন রোল (র‍্যাংক)`;
-  $("prevL").innerHTML = "<table><tr><th>Class " + esc(cls) + " Roll</th><th>Name</th><th>Total</th></tr>" + list.map(s => `<tr><td>${esc(s.roll)}</td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("") + "</table>";
-  $("prevR").innerHTML = "<table><tr><th>Class " + esc(next) + " New Roll</th><th>Name</th><th>Total</th></tr>" + r.map(s => `<tr><td><b>${s.newRoll}</b></td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("") + "</table>";
-  $("dl").disabled = !r.length;
-  const nBad = students.filter(s => s.status === "bad").length, nChk = students.filter(s => s.status === "chk").length;
-  $("dlInfo").textContent = `${students.length} জন • সবুজ ${students.length - nBad - nChk} • হলুদ ${nChk} • লাল ${nBad}`;
+  // preview of the Excel
+  let p = "";
+  for (const { sec, list } of groups) {
+    if (sec === "?") continue;
+    const L = byOldRoll(list), R = rankedList(list);
+    p += `<h3>পাতা: Class ${esc(cls)}-${esc(sec)}</h3><div class="two">
+      <div><table><tr><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th></tr>${L.map(s => `<tr><td>${esc(s.roll)}</td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("")}</table></div>
+      <div><table class="newt"><tr><th>Class ${esc(next)} New Roll</th><th>Name</th><th>Total</th></tr>${R.map(s => `<tr><td><b>${s.newRoll}</b></td><td>${esc(s.name)}</td><td>${esc(s.total)}</td></tr>`).join("")}</table></div></div>`;
+  }
+  const realSecs = groups.filter(g => g.sec !== "?");
+  if (realSecs.length >= 2) {
+    const t = top10(cls);
+    p += `<h3>পাতা: Top 10 — Class ${esc(cls)} (${realSecs.map(g => g.sec).join(" + ")})</h3><table class="topt"><tr><th>Rank</th><th>Name</th><th>Section</th><th>Roll</th><th>Total</th></tr>${t.map(x => `<tr><td><b>${x.rank}</b></td><td>${esc(x.s.name)}</td><td>${esc(x.s.sec)}</td><td>${esc(x.s.roll)}</td><td>${esc(x.s.total)}</td></tr>`).join("")}</table>`;
+  } else {
+    p += `<p class="small">Top 10 (সব সেকশন মিলিয়ে) পাতা আসবে যখন এই ক্লাসের দুটো সেকশন জমা থাকবে।</p>`;
+  }
+  $("prev").innerHTML = p;
+  $("dl").disabled = !mine.some(s => s.newRoll != null);
+  const nBad = mine.filter(s => s.status === "bad").length, nChk = mine.filter(s => s.status === "chk").length;
+  $("dlInfo").textContent = `Class ${cls}: ${mine.length} জন • সবুজ/নীল ${mine.length - nBad - nChk} • হলুদ ${nChk} • লাল ${nBad}`;
 }
 
 function onEdit(e) {
   const s = students[+e.target.dataset.i], k = e.target.dataset.k, v = e.target.value.trim();
   if (k === "name") s.name = v.toUpperCase();
+  else if (k === "sec") s.sec = v.toUpperCase().slice(0, 2) || null;
   else { const n = parseInt(v, 10); s[k] = isNaN(n) ? null : n; }
   if (k === "total") { s.status = s.total != null ? "man" : "bad"; s.note = s.total != null ? "আপনি বসিয়েছেন" : "টোটাল নেই"; }
-  if (k === "roll" && s.roll != null && s.status === "bad" && s.total != null) { s.status = "man"; s.note = "আপনি বসিয়েছেন"; }
-  draw();
+  if ((k === "roll" || k === "sec") && s.status === "bad" && s.total != null && s.roll != null && s.sec) { s.status = "man"; s.note = "আপনি বসিয়েছেন"; }
+  save(); draw();
 }
 
-// ---------- Excel ----------
-function downloadExcel() {
-  const r = ranked();
-  const { cls, sec, next } = clsInfo();
-  const list = byOldRoll();
-  const year = new Date().getFullYear();
-  const rows = [];
-  rows.push([`Class ${cls}${sec ? " Section " + sec : ""} Result ${year}  ->  Promoted to Class ${next}`]);
-  rows.push([]);
-  rows.push([`Class ${cls} Roll`, "Name", "Total", "", `Class ${next} New Roll`, "Name", "Total"]);
-  const n = Math.max(list.length, r.length);
-  for (let i = 0; i < n; i++) {
-    const a = list[i], b = r[i];
-    rows.push([a ? a.roll : "", a ? a.name : "", a ? a.total : "", "", b ? b.newRoll : "", b ? b.name : "", b ? b.total : ""]);
-  }
-  const notR = students.filter(s => s.newRoll == null);
-  if (notR.length) {
-    rows.push([]);
-    rows.push(["Not ranked (total or roll missing):"]);
-    notR.forEach(s => rows.push([s.roll ?? "", s.name, s.total ?? "", "", "", s.file]));
-  }
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 8 }, { wch: 3 }, { wch: 18 }, { wch: 28 }, { wch: 8 }];
-  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Rank");
-  XLSX.writeFile(wb, `Class ${cls}${sec ? " " + sec : ""} Rank ${year}.xlsx`);
+// ---------- Excel (with colours, borders, frozen header, fits A4 width) ----------
+const THIN = { style: "thin", color: { argb: "FF555555" } };
+const BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+function fill(c) { return { type: "pattern", pattern: "solid", fgColor: { argb: c } }; }
+function styleCell(cell, opt = {}) {
+  cell.border = BOX;
+  cell.font = { name: "Calibri", size: opt.size || 12, bold: !!opt.bold, color: { argb: "FF000000" } };
+  cell.alignment = { vertical: "middle", horizontal: opt.align || "center" };
+  if (opt.fill) cell.fill = fill(opt.fill);
 }
-$("dl").addEventListener("click", downloadExcel);
+function titleRow(ws, text, cols) {
+  ws.mergeCells(1, 1, 1, cols);
+  const c = ws.getCell(1, 1);
+  c.value = text; c.font = { name: "Calibri", size: 15, bold: true }; c.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(1).height = 26;
+}
+function pageSetup(ws) {
+  ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+  ws.pageSetup.printTitlesRow = "3:3";
+}
+async function downloadExcel() {
+  rankAll();
+  const cls = activeCls, next = nextOf(cls), year = new Date().getFullYear();
+  const groups = groupsOf(cls).filter(g => g.sec !== "?");
+  const wb = new ExcelJS.Workbook();
+  const HEAD_OLD = "FFBDD7EE", HEAD_NEW = "FFC6E0B4", BODY_NEW = "FFEFF7E9";
+  for (const { sec, list } of groups) {
+    const ws = wb.addWorksheet(`Class ${cls}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 12 }, { width: 30 }, { width: 9 }, { width: 3 }, { width: 14 }, { width: 30 }, { width: 9 }];
+    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, 7);
+    ws.getRow(2).height = 8;
+    const hdr = [`Class ${cls} Roll`, "Name", "Total", "", `Class ${next} New Roll`, "Name", "Total"];
+    hdr.forEach((t, i) => { if (i === 3) return; const c = ws.getCell(3, i + 1); c.value = t; styleCell(c, { bold: true, fill: i < 3 ? HEAD_OLD : HEAD_NEW }); c.alignment.wrapText = true; });
+    ws.getRow(3).height = 32;
+    const L = byOldRoll(list), R = rankedList(list), n = Math.max(L.length, R.length);
+    for (let i = 0; i < n; i++) {
+      const r = 4 + i, a = L[i], b = R[i];
+      if (a) {
+        [a.roll, a.name, a.total].forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v ?? ""; styleCell(c, { align: j === 1 ? "left" : "center" }); });
+      }
+      if (b) {
+        [b.newRoll, b.name, b.total].forEach((v, j) => { const c = ws.getCell(r, j + 5); c.value = v ?? ""; styleCell(c, { bold: j === 0, align: j === 1 ? "left" : "center", fill: BODY_NEW }); });
+      }
+      ws.getRow(r).height = 18;
+    }
+    const notR = list.filter(s => s.newRoll == null);
+    if (notR.length) {
+      let r = 5 + n;
+      ws.getCell(r, 1).value = "Not ranked (total or roll missing):"; ws.getCell(r, 1).font = { bold: true, color: { argb: "FFC00000" } };
+      notR.forEach(s => { r++; ws.getCell(r, 1).value = s.roll ?? ""; ws.getCell(r, 2).value = s.name; ws.getCell(r, 3).value = s.total ?? ""; ws.getCell(r, 6).value = s.file; });
+    }
+    pageSetup(ws);
+  }
+  if (groups.length >= 2) {
+    const ws = wb.addWorksheet("Top 10", { views: [{ state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 8 }, { width: 32 }, { width: 10 }, { width: 8 }, { width: 10 }];
+    titleRow(ws, `Class ${cls}  —  Top 10 of all sections (${groups.map(g => g.sec).join(" + ")})  —  ${year}`, 5);
+    ws.getRow(2).height = 8;
+    ["Rank", "Name", "Section", "Roll", "Total"].forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
+    ws.getRow(3).height = 22;
+    top10(cls).forEach((x, i) => {
+      const r = 4 + i;
+      [x.rank, x.s.name, x.s.sec, x.s.roll, x.s.total].forEach((v, j) => styleCell(Object.assign(ws.getCell(r, j + 1), { value: v }), { bold: j === 0 || j === 4, align: j === 1 ? "left" : "center", size: 13 }));
+      ws.getRow(r).height = 20;
+    });
+    ws.getCell(4 + top10(cls).length + 1, 1).value = "Equal totals share the same rank.";
+    pageSetup(ws);
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Class ${cls} ${groups.map(g => g.sec).join("")} Rank ${year}.xlsx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("dl").addEventListener("click", () => downloadExcel().catch(e => alert("Excel বানাতে সমস্যা: " + e.message)));
 ROMAN.forEach(r => { const o = document.createElement("option"); o.value = o.textContent = r; $("clsSel").appendChild(o); });
-$("clsSel").addEventListener("change", () => students.length && draw());
-$("secIn").addEventListener("change", () => students.length && draw());
+// changing the Class box after reading: moves the last read batch to that class
+$("clsSel").addEventListener("change", () => {
+  const c = $("clsSel").value;
+  if (c && lastBatch.length) { lastBatch.forEach(s => s.cls = c); activeCls = c; save(); draw(); }
+});
 
 // ---------- run ----------
 let busy = false;
@@ -394,7 +521,6 @@ async function run(fileList) {
   const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!files.length || busy) return;
   busy = true;
-  students = []; $("tableWrap").innerHTML = ""; $("warn").innerHTML = "";
   const total = files.length; let done = 0;
   const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (done / total * 100) + "%"; };
   upd();
@@ -420,17 +546,29 @@ async function run(fileList) {
     }
   }));
   for (const w of workers) await w.terminate();
-  students = out;
-  finalize();
+  finalize(out);
+  // one batch = one class: use the Class box if chosen, else the class most PDFs show
+  const bc = $("clsSel").value || mode(out.map(s => s.cls).filter(c => ROMAN.includes(c))) || activeCls || "?";
+  out.forEach(s => { s.cls = bc; if (s.sec && !/^[A-Z]{1,2}$/.test(s.sec)) s.sec = null; if (!s.sec) { s.status = "bad"; s.note = (s.note ? s.note + "; " : "") + "সেকশন পড়া যায়নি"; } });
+  // the new PDFs replace any saved result of the same class + section
+  const newKeys = new Set(out.filter(s => s.sec).map(keyOf));
+  students = students.filter(s => !newKeys.has(keyOf(s)) && !(s.cls === bc && !s.sec)).concat(out);
+  lastBatch = out;
+  activeCls = bc;
+  save();
   draw();
-  $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান।";
+  $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।";
   busy = false;
 }
-$("files").addEventListener("change", e => run(e.target.files));
+$("files").addEventListener("change", e => { run(e.target.files); e.target.value = ""; });
 const drop = $("drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files); });
+
+load();
+if (!activeCls && students.length) activeCls = students[0].cls || "?";
+draw();
 </script>
 </body>
 </html>
