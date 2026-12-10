@@ -75,6 +75,10 @@
       <span class="small">(এই PDF-এ টোটাল ৩ নম্বর পাতায় থাকে। না পেলে টুল নিজে অন্য পাতায় খুঁজবে।)</span>
     </div>
     <div class="row" style="margin-top:10px">
+      <label>School name: <input id="school" style="width:340px;font-size:15px" placeholder="e.g. BANDIPUR HIGH SCHOOL (H.S.)"></label>
+      <span class="small">Excel-এর প্রতিটা পাতার ওপরে ছাপা হবে। একবার লিখলে মনে থাকবে।</span>
+    </div>
+    <div class="row" style="margin-top:10px">
       <label>Class: <select id="clsSel" style="font-size:15px"><option value="">(PDF থেকে)</option></select></label>
       <span class="small">সাধারণত ফাঁকা রাখুন — PDF থেকে নিজে পড়বে। ভুল পড়লে এখানে বেছে দিন। সেকশন (A / B) নিচের তালিকায় ঠিক করা যায়।</span>
     </div>
@@ -448,11 +452,20 @@ function styleCell(cell, opt = {}) {
   cell.alignment = { vertical: "middle", horizontal: opt.align || "center" };
   if (opt.fill) cell.fill = fill(opt.fill);
 }
+// row 1 = school name (if given), row 2 = title; the column names stay on row 3
 function titleRow(ws, text, cols) {
-  ws.mergeCells(1, 1, 1, cols);
-  const c = ws.getCell(1, 1);
-  c.value = text; c.font = { name: "Calibri", size: 15, bold: true }; c.alignment = { horizontal: "center", vertical: "middle" };
-  ws.getRow(1).height = 26;
+  const school = ($("school").value || "").trim();
+  ws.mergeCells(1, 1, 1, cols); ws.mergeCells(2, 1, 2, cols);
+  const c1 = ws.getCell(1, 1), c2 = ws.getCell(2, 1);
+  if (school) {
+    c1.value = school.toUpperCase(); c1.font = { name: "Calibri", size: 16, bold: true };
+    c2.value = text; c2.font = { name: "Calibri", size: 13, bold: true };
+    ws.getRow(1).height = 26; ws.getRow(2).height = 22;
+  } else {
+    c1.value = text; c1.font = { name: "Calibri", size: 15, bold: true };
+    ws.getRow(1).height = 26; ws.getRow(2).height = 8;
+  }
+  c1.alignment = c2.alignment = { horizontal: "center", vertical: "middle" };
 }
 function pageSetup(ws) {
   ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
@@ -469,7 +482,6 @@ async function downloadExcel() {
     const ws = wb.addWorksheet(`Class ${cls}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
     ws.columns = [{ width: 12 }, { width: 30 }, { width: 9 }, { width: 3 }, { width: 14 }, { width: 30 }, { width: 9 }];
     titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, 7);
-    ws.getRow(2).height = 8;
     const hdr = [`Class ${cls} Roll`, "Name", "Total", "", `Class ${next} New Roll`, "Name", "Total"];
     hdr.forEach((t, i) => { if (i === 3) return; const c = ws.getCell(3, i + 1); c.value = t; styleCell(c, { bold: true, fill: i < 3 ? HEAD_OLD : HEAD_NEW }); c.alignment.wrapText = true; });
     ws.getRow(3).height = 32;
@@ -496,7 +508,6 @@ async function downloadExcel() {
     const ws = wb.addWorksheet("Top 10", { views: [{ state: "frozen", ySplit: 3 }] });
     ws.columns = [{ width: 8 }, { width: 32 }, { width: 10 }, { width: 8 }, { width: 10 }];
     titleRow(ws, `Class ${cls}  —  Top 10 of all sections (${groups.map(g => g.sec).join(" + ")})  —  ${year}`, 5);
-    ws.getRow(2).height = 8;
     ["Rank", "Name", "Section", "Roll", "Total"].forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
     ws.getRow(3).height = 22;
     top10(cls).forEach((x, i) => {
@@ -539,55 +550,55 @@ async function run(fileList) {
     $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হলো না। ইন্টারনেট চালু আছে কিনা দেখে পাতাটা আবার খুলুন। (" + e + ")";
     busy = false; return;
   }
-  $("msg").textContent = "PDF খোলা হচ্ছে…";
   const pref = parseInt($("pageNo").value, 10) || 3;
-  // open every PDF. A small PDF = one student. A big PDF = a whole class (one student every few pages).
-  const docs = [], tasks = [], out = [];
-  for (const f of files) {
-    try { docs.push({ f, pdf: await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise }); }
-    catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); }
-  }
-  for (const d of docs) {
-    const n = d.pdf.numPages;
-    if (n <= 8) {
-      const order = [pref, pref + 1, pref - 1]; for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
-      tasks.push(async w => { const s = await findMarks(d.pdf, order, w, d.f); if (s) { s.file = d.f.name; return [s]; } const b = blankStudent(d.f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; return [b]; });
-    } else {
-      // find the first two students' marks pages to learn how many pages each student has
-      $("msg").textContent = `${d.f.name}: ${n} পাতা — প্রতি ছাত্রের কটা পাতা তা দেখা হচ্ছে…`;
-      const w0 = workers[0];
-      const o1 = [pref, pref + 1, pref - 1]; for (let p = 1; p <= 10; p++) if (!o1.includes(p)) o1.push(p);
-      const s1 = await findMarks(d.pdf, o1, w0, d.f);
-      if (!s1) { const b = blankStudent(d.f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); continue; }
-      out.push(s1);
-      const m1 = s1.page, o2 = [m1 + 6]; for (let k = 2; k <= 12; k++) if (!o2.includes(m1 + k)) o2.push(m1 + k);
-      const s2 = await findMarks(d.pdf, o2, w0, d.f);
-      if (!s2) continue;
-      out.push(s2);
-      const B = s2.page - m1;
-      for (let p = s2.page + B; p <= n; p += B) {
-        const pp = p;
-        // usually the marks page is exactly B pages later; if not, look at the pages around it
-        tasks.push(async w => { const s = await findMarks(d.pdf, [pp, pp + 1, pp - 1, pp + 2, pp - 2], w, d.f); return s ? [s] : []; });
-      }
-    }
-  }
-  const total = tasks.length; let done = 0;
+  // PDFs are opened one at a time and closed when done, so even 300+ PDFs do not fill the computer's memory.
+  // A small PDF = one student. A big PDF = a whole class (one student every few pages): its pages are shared out to all readers.
+  const out = [], queue = files.map(f => ({ kind: "file", f }));
+  let total = queue.length, done = 0, running = 0;
   const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (total ? done / total * 100 : 100) + "%"; };
   upd();
   $("msg").textContent = "পড়া হচ্ছে… এই পাতা বন্ধ করবেন না।";
-  let next = 0;
-  const res = new Array(total);
+  async function doFile(f, w) {
+    let pdf;
+    try { pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; }
+    catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); return; }
+    const n = pdf.numPages;
+    if (n <= 8) {
+      const order = [pref, pref + 1, pref - 1]; for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
+      const st = await findMarks(pdf, order, w, f);
+      if (st) { st.file = f.name; out.push(st); } else { const b = blankStudent(f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); }
+      pdf.destroy(); return;
+    }
+    // whole-class PDF: find the first two students' marks pages to learn how many pages each student has
+    const o1 = [pref, pref + 1, pref - 1]; for (let p = 1; p <= 10; p++) if (!o1.includes(p)) o1.push(p);
+    const s1 = await findMarks(pdf, o1, w, f);
+    if (!s1) { const b = blankStudent(f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); pdf.destroy(); return; }
+    out.push(s1);
+    const m1 = s1.page, o2 = [m1 + 6]; for (let k = 2; k <= 12; k++) if (!o2.includes(m1 + k)) o2.push(m1 + k);
+    const s2 = await findMarks(pdf, o2, w, f);
+    if (!s2) { pdf.destroy(); return; }
+    out.push(s2);
+    const B = s2.page - m1, pages = [];
+    for (let p = s2.page + B; p <= n; p += B) pages.push(p);
+    if (!pages.length) { pdf.destroy(); return; }
+    const doc = { pdf, left: pages.length };
+    // usually the marks page is exactly B pages later; if not, look at the pages around it
+    pages.forEach(pp => queue.push({ kind: "page", f, doc, pages: [pp, pp + 1, pp - 1, pp + 2, pp - 2] }));
+    total += pages.length; upd();
+  }
   await Promise.all(workers.map(async w => {
-    while (next < total) {
-      const i = next++;
-      try { res[i] = await tasks[i](w); }
-      catch (e) { const b = blankStudent("?"); b.note = "সমস্যা: " + e.message; res[i] = [b]; }
-      done++; upd();
+    while (true) {
+      const t = queue.shift();
+      if (!t) { if (running === 0) break; await new Promise(r => setTimeout(r, 200)); continue; }
+      running++;
+      try {
+        if (t.kind === "file") await doFile(t.f, w);
+        else { const st = await findMarks(t.doc.pdf, t.pages, w, t.f); if (st) out.push(st); }
+      } catch (e) { const b = blankStudent(t.f.name); b.note = "সমস্যা: " + e.message; out.push(b); }
+      if (t.kind === "page" && --t.doc.left === 0) t.doc.pdf.destroy();
+      running--; done++; upd();
     }
   }));
-  res.forEach(r => out.push(...r));
-  docs.forEach(d => d.pdf.destroy());
   for (const w of workers) await w.terminate();
   finalize(out);
   // one batch = one class: use the Class box if chosen, else the class most PDFs show
@@ -623,6 +634,9 @@ drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("
   });
   window.addEventListener("appinstalled", () => { btn.style.display = "none"; $("instHelp").style.display = "none"; });
 })();
+
+try { $("school").value = localStorage.getItem("resultRankTool.school") || ""; } catch (e) {}
+$("school").addEventListener("input", () => { try { localStorage.setItem("resultRankTool.school", $("school").value); } catch (e) {} });
 
 load();
 if (!activeCls && students.length) activeCls = students[0].cls || "?";
