@@ -57,6 +57,12 @@
   .rulebox { background: #fff3e0; border: 2px solid #e67e22; border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 15px; }
   .rulebox input, .rulebox select { font-size: 15px; }
   .dcell { color: #b00000; font-weight: bold; }
+  .tmodal { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; overflow: auto; }
+  .tbox { background: #fff; max-width: 1000px; margin: 20px auto; border-radius: 10px; padding: 14px; }
+  .tf { font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 2px solid; background: #fff; font-family: inherit; }
+  .tf.on { color: #fff; }
+  .tbx { position: absolute; border: 3px solid; pointer-events: none; }
+  .tbx span { position: absolute; top: -20px; left: 0; color: #fff; font-size: 12px; padding: 0 4px; white-space: nowrap; }
   .rerankBar { position: sticky; bottom: 0; background: #fff; border-top: 2px solid #1f3b7a; padding: 10px 0 4px; margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   #rerank { background: #e67e22; color: #fff; font-weight: bold; }
   .smallbtn { font-size: 14px; padding: 7px 12px; background: #e9eef7; color: #1f3b7a; border: 1px solid #9fb0cc; border-radius: 8px; font-family: inherit; }
@@ -100,6 +106,12 @@
       <label>নাম-রোল আছে <select id="namePg" style="font-size:15px"><option value="0">নিজে বুঝে নেবে</option></select></label>
       <label>D দেখবে <select id="dPg" style="font-size:15px"><option value="0">টোটালের পাতাতেই</option></select></label>
       <label>স্কুলের নাম আছে <select id="schPg" style="font-size:15px"><option value="0">নিজে বুঝে নেবে</option></select></label>
+    </div>
+    <div class="row" style="margin-top:10px;background:#eef6ff;border:1px solid #9fb0cc;border-radius:8px;padding:8px">
+      <label><b>শেখানো কার্ড:</b> <select id="tplSel" style="font-size:15px"><option value="">ব্যবহার করবে না (নিজে বুঝে নেবে)</option></select></label>
+      <button id="teachBtn" class="smallbtn" style="background:#1f3b7a;color:#fff">🎯 নতুন কার্ড শেখান</button>
+      <button id="tplDel" class="smallbtn">শেখানো কার্ড মুছুন</button>
+      <span class="small">নিজে বুঝে পড়তে না পারলে: একবার কার্ডের ছবিতে চৌকো টেনে দেখিয়ে দিন কোথায় নাম, রোল, টোটাল আছে। তারপর সেই ধরনের সব কার্ড ওভাবেই পড়বে।</span>
       <span class="small">(ক্লাস V–VIII-এর কার্ড ৬ পাতার, টোটাল ৩ নম্বর পাতায়। ক্লাস IX-এর মতো এক পাতার কার্ড হলে "1 পাতা" আর টোটাল "1" দিন। সাধারণত "নিজে বুঝে নেবে" রাখলেই চলে। এই ঘরগুলো মনে থাকে।)</span>
     </div>
     <div class="row" style="margin-top:10px">
@@ -159,6 +171,25 @@
   </div>
 </main>
 
+<div id="teach" class="tmodal" hidden>
+  <div class="tbox">
+    <div class="row" style="justify-content:space-between"><b style="font-size:18px">🎯 কার্ড শেখান</b><button id="tClose" class="smallbtn">✕ বন্ধ</button></div>
+    <div class="row" style="margin-top:6px">
+      <label class="smallbtn" style="cursor:pointer">১. একটা PDF বেছে নিন<input id="tFile" type="file" accept=".pdf,application/pdf" hidden></label>
+      <span id="tFileName" class="small"></span>
+      <label>প্রতি ছাত্রের কার্ড <input id="tPer" type="number" min="1" max="20" value="1" style="width:50px;font-size:15px"> পাতা</label>
+      <label>দেখাচ্ছে প্রথম ছাত্রের কার্ডের <input id="tPg" type="number" min="1" max="20" value="1" style="width:50px;font-size:15px"> নম্বর পাতা</label>
+    </div>
+    <div class="small" style="margin:6px 0">২. নিচের বোতাম টিপুন, তারপর কার্ডের ছবিতে মাউস চেপে টেনে সেই লেখার চারপাশে চৌকো আঁকুন। আঁকলেই পাশে দেখাবে কী পড়ল। ভুল হলে আবার টানুন। (যে ঘর কার্ডের অন্য পাতায়, আগে ওপরে সেই পাতা নম্বর বদলে নিন।)</div>
+    <div class="row" id="tFields"></div>
+    <div id="tRead" class="small" style="margin:6px 0"></div>
+    <div id="tStage" style="position:relative;user-select:none;touch-action:none;border:1px solid #999;margin-top:4px;min-height:60px"><canvas id="tCan" style="width:100%;display:block"></canvas></div>
+    <div class="row" style="margin-top:8px">
+      <label>৩. নাম দিন <input id="tName" placeholder="যেমন: Class IX card" style="font-size:15px;width:220px"></label>
+      <button id="tSave" class="smallbtn" style="background:#157a3c;color:#fff">💾 সেভ করুন</button>
+    </div>
+  </div>
+</div>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -243,6 +274,49 @@ function studentInfo(text) {
 }
 // subject rows, top to bottom. Every row has one "%" in the last column; if the reader skipped a row
 // (a gap twice the normal row distance), that row is cut out and read again on its own.
+// many PDFs carry the printed words as real text, not only as a picture; then read them exactly (no guessing)
+const textCache = new WeakMap();
+async function pageText(pdf, p) {
+  let m = textCache.get(pdf); if (!m) { m = {}; textCache.set(pdf, m); }
+  if (p in m) return m[p];
+  let res = null;
+  try {
+    const page = await pdf.getPage(p);
+    const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1600 / v1.width });
+    const tc = await page.getTextContent();
+    const its = tc.items.filter(it => it.str && it.str.trim());
+    if (its.map(i => i.str).join("").replace(/\s/g, "").length >= 80) {
+      const pts = its.map(it => {
+        const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+        const h = Math.abs(it.transform[3]) * vp.scale, w = (it.width || 0) * vp.scale;
+        return { str: it.str, x0: x, x1: x + w, y0: y - h, y1: y };
+      });
+      res = { items: pts, ...groupLines(pts) };
+    }
+  } catch (e) { res = null; }
+  m[p] = res;
+  return res;
+}
+// put text pieces that sit on the same height into one line, left to right
+function groupLines(pts) {
+  const sorted = pts.slice().sort((a, b) => ((a.y0 + a.y1) - (b.y0 + b.y1)) || (a.x0 - b.x0));
+  const L = [];
+  for (const t of sorted) {
+    const cy = (t.y0 + t.y1) / 2, h = Math.max(4, (t.y1 - t.y0) * 0.5);
+    let ln = L.find(l => Math.abs(l.cy - cy) < h);
+    if (!ln) { ln = { cy, items: [] }; L.push(ln); }
+    ln.items.push(t);
+  }
+  L.sort((a, b) => a.cy - b.cy);
+  const lines = [], words = [];
+  for (const ln of L) {
+    ln.items.sort((a, b) => a.x0 - b.x0);
+    const bbox = { x0: Math.min(...ln.items.map(i => i.x0)), x1: Math.max(...ln.items.map(i => i.x1)), y0: Math.min(...ln.items.map(i => i.y0)), y1: Math.max(...ln.items.map(i => i.y1)) };
+    lines.push({ text: ln.items.map(i => i.str.trim()).join(" "), bbox });
+    for (const it of ln.items) for (const wd of it.str.trim().split(/\s+/)) words.push({ text: wd, bbox: { x0: it.x0, x1: it.x1, y0: it.y0, y1: it.y1 } });
+  }
+  return { text: lines.map(l => l.text).join("\n"), lines, words };
+}
 async function readSubjects(data, canvas, worker, keepLast) {
   const lineOf = w => {
     const cy = (w.bbox.y0 + w.bbox.y1) / 2, cx = (w.bbox.x0 + w.bbox.x1) / 2;
@@ -266,6 +340,7 @@ async function readSubjects(data, canvas, worker, keepLast) {
   const out = [];
   for (const r of all) {
     let text = r.text;
+    if (text == null && !canvas) { out.push({ n: "?", p: null }); continue; }
     if (text == null) {
       // read the skipped row alone; try a few cut positions, keep the first one that makes sense
       text = "";
@@ -395,35 +470,46 @@ function blankStudent(label) {
 // grading-scale lines like "AA 90-100%" or "D 0-24%" are not marks
 const isScale = t => /\d\s*[-–]\s*\d+\s*%/.test(t);
 async function ocrPage(pdf, p, worker, file, label, opt = {}) {
-  const canvas = await renderPage(pdf, p);
-  const { data } = await worker.recognize(canvas);
+  // printed text inside the PDF if there is any, else read the picture
+  let data = await pageText(pdf, p), canvas = null;
+  const viaText = !!data;
+  if (!data) { canvas = await renderPage(pdf, p); data = (await worker.recognize(canvas)).data; }
   const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
   const pctLines = lines.filter(l => l.includes("%") && !isScale(l));
-  if (pctLines.length < 3) { canvas.width = canvas.height = 0; return null; }   // not the marks page
+  if (pctLines.length < 3) { if (canvas) canvas.width = canvas.height = 0; return null; }   // not the marks page
   const s = blankStudent(label);
+  s.viaText = viaText;
   // header: top-left part only (keeps the QR code out)
-  const hc = await renderPage(pdf, p, true);
-  const hdr = await worker.recognize(hc);
-  hc.width = hc.height = 0;
+  let hdr;
+  if (viaText) hdr = { data: { text: data.text } };
+  else { const hc = await renderPage(pdf, p, true); hdr = await worker.recognize(hc); hc.width = hc.height = 0; }
   Object.assign(s, headerInfo(hdr.data.text));
   if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
   // total: a "Grand Total … 6 / 1400 … 0.43%" style line if there is one, else the last % line (the table's Total row)
   const gi = pctLines.map((l, i) => /\d\s*[\/|]\s*\d{3,4}/.test(l) ? i : -1).filter(i => i >= Math.max(0, pctLines.length - 3)).pop();
   const tl = parseTotalLine(pctLines[gi != null ? gi : pctLines.length - 1]);
   if (opt.dPage && opt.dPage !== p) {
-    const dc = await renderPage(pdf, opt.dPage);
-    const dd = (await worker.recognize(dc)).data;
-    s.subj = await readSubjects(dd, dc, worker, true);
-    dc.width = dc.height = 0;
+    const dt = await pageText(pdf, opt.dPage);
+    if (dt) s.subj = await readSubjects(dt, null, worker, true);
+    else {
+      const dc = await renderPage(pdf, opt.dPage);
+      const dd = (await worker.recognize(dc)).data;
+      s.subj = await readSubjects(dd, dc, worker, true);
+      dc.width = dc.height = 0;
+    }
   } else s.subj = await readSubjects(data, canvas, worker);
-  canvas.width = canvas.height = 0;
+  if (canvas) canvas.width = canvas.height = 0;
   if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; s.raw = tl.raw; }
   s.page = p;
   // the page before the marks page has "(Name of the student) : …" and "(Roll no.): …" with no QR code beside them — read those
   if (opt.info === "same" || typeof opt.info === "number") {
     // name / roll on this same page (one-page cards like Class IX), or on a page the user chose
     let txt = data.text;
-    if (typeof opt.info === "number" && opt.info !== p) { const ic = await renderBand(pdf, opt.info, 1600, 0, 1, false); txt = (await worker.recognize(ic)).data.text; ic.width = ic.height = 0; }
+    if (typeof opt.info === "number" && opt.info !== p) {
+      const it = await pageText(pdf, opt.info);
+      if (it) txt = it.text;
+      else { const ic = await renderBand(pdf, opt.info, 1600, 0, 1, false); txt = (await worker.recognize(ic)).data.text; ic.width = ic.height = 0; }
+    }
     const info = studentInfo(txt);
     if (info.name) { if (s.name && s.name !== info.name) s.altName = s.name; s.name = info.name; }
     if (info.roll != null) s.roll = info.roll;
@@ -435,9 +521,8 @@ async function ocrPage(pdf, p, worker, file, label, opt = {}) {
       let nm = top;
       if (!nm) {
         // big heading at the top of the card: read that strip alone, in grey
-        const hb = await renderBand(pdf, p, 1600, 0, 0.09, false);
-        const ht = (await worker.recognize(hb)).data.text;
-        hb.width = hb.height = 0;
+        let ht = "";
+        if (!viaText) { const hb = await renderBand(pdf, p, 1600, 0, 0.09, false); ht = (await worker.recognize(hb)).data.text; hb.width = hb.height = 0; }
         nm = (ht.split("\n").map(x => x.trim()).find(x => /(SCHOOL|VIDYALAYA|INSTITUTION|ACADEMY|NIKETAN)/i.test(x)) || "").replace(/[^A-Za-z0-9 .()&'-]/g, "").trim().toUpperCase();
       }
       if (nm) { $("school").value = nm; try { localStorage.setItem("resultRankTool.school", nm); } catch (e) {} }
@@ -445,15 +530,16 @@ async function ocrPage(pdf, p, worker, file, label, opt = {}) {
   } else if (p > 1) {
     try {
       // only the student-details band (about 48%–72% down the page), in grey (bold names read better than black & white)
-      const cut = await renderBand(pdf, p - 1, 1600, 0.52, 0.68, false);
-      const inf = await worker.recognize(cut);
-      cut.width = cut.height = 0;
+      const ptx = await pageText(pdf, p - 1);
+      let inf;
+      if (ptx) inf = { data: { text: ptx.text } };
+      else { const cut = await renderBand(pdf, p - 1, 1600, 0.52, 0.68, false); inf = await worker.recognize(cut); cut.width = cut.height = 0; }
       const info = studentInfo(inf.data.text);
       // school name box empty? take it once from the report card: "(Name of the School) : BANDIPUR HIGH SCHOOL"
       if (!$("school").value.trim() && !schoolTried && info.name) {
-        const sc = await renderBand(pdf, p - 1, 1600, 0.10, 0.24, false);
-        const st = (await worker.recognize(sc)).data.text;
-        sc.width = sc.height = 0;
+        let st;
+        if (ptx) st = ptx.text;
+        else { const sc = await renderBand(pdf, p - 1, 1600, 0.10, 0.24, false); st = (await worker.recognize(sc)).data.text; sc.width = sc.height = 0; }
         const m = st.match(/Name\s*of\s*the\s*Sch\w*\W*[:;]?\s*([A-Z][A-Z0-9 .,()&'-]{3,80})/);
         if (m) {
           schoolTried = true;
@@ -470,9 +556,10 @@ async function ocrPage(pdf, p, worker, file, label, opt = {}) {
   if (opt.schoolPage && !$("school").value.trim() && !schoolTried) {
     schoolTried = true;
     try {
-      const sc = await renderBand(pdf, opt.schoolPage, 1600, 0, 0.35, false);
-      const st = (await worker.recognize(sc)).data.text;
-      sc.width = sc.height = 0;
+      const stx = await pageText(pdf, opt.schoolPage);
+      let st;
+      if (stx) st = stx.text;
+      else { const sc = await renderBand(pdf, opt.schoolPage, 1600, 0, 0.35, false); st = (await worker.recognize(sc)).data.text; sc.width = sc.height = 0; }
       const m = st.match(/Name\s*of\s*the\s*Sch\w*\W*[:;]?\s*([A-Z][A-Z0-9 .,()&'-]{3,80})/);
       const top = m ? m[1] : (st.split("\n").map(x => x.trim()).find(x => /^[A-Z][A-Z .()&'-]{5,}(SCHOOL|VIDYALAYA|INSTITUTION|ACADEMY|NIKETAN)/.test(x)) || "");
       const nm = top.replace(/\s+/g, " ").trim();
@@ -501,7 +588,7 @@ async function findMarks(pdf, pages, worker, file, opt = {}) {
 // how close total/full x 100 must be to the printed % (19.4% -> 0.05, 42.33% -> 0.005)
 function pctTol(s) { return 0.5 * Math.pow(10, -(s.pctDec ?? 2)) + 0.001; }
 function decide(s, full) {
-  if (s.status === "man") return;
+  if (s.status === "man" || s.fixed) return;
   const ints = s.ints.slice();
   let tRead = null, F = null, se = [];
   // find full marks token
@@ -582,7 +669,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, fixed: s.fixed, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -593,7 +680,7 @@ function load() {
       students = d.students; activeCls = d.activeCls || "";
       students.forEach(s => { if (!s.year) s.year = yearFrom(s.file); });
       // results saved by an older version: work the totals out again with the newer checks
-      const old = students.filter(s => s.pctDec == null && s.raw);
+      const old = students.filter(s => s.pctDec == null && s.raw && !s.fixed);
       if (old.length) {
         old.forEach(s => { const tl = parseTotalLine(s.raw); if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; } });
         const byCls = {};
@@ -1074,6 +1161,218 @@ $("clsSel").addEventListener("change", () => {
   if (c && lastBatch.length) { lastBatch.forEach(s => s.cls = c); activeCls = c; save(); draw(); }
 });
 
+// ---------- taught cards: boxes drawn once on a sample card ----------
+const TPLKEY = "resultRankTool.templates";
+const TFIELDS = [
+  { k: "name", t: "নাম", c: "#1e8e3e" }, { k: "roll", t: "রোল", c: "#1a73e8" }, { k: "total", t: "টোটাল (যেমন 6 / 1400)", c: "#e8710a" },
+  { k: "pct", t: "শতকরা", c: "#9334e6" }, { k: "subj", t: "বিষয়ের শতকরা বা গ্রেড কলাম (D-এর জন্য)", c: "#d93025" }, { k: "school", t: "স্কুলের নাম", c: "#5f6368" }
+];
+let templates = [];
+try { templates = JSON.parse(localStorage.getItem(TPLKEY) || "[]") || []; } catch (e) { templates = []; }
+function saveTemplates() { try { localStorage.setItem(TPLKEY, JSON.stringify(templates)); } catch (e) {} }
+function fillTplSel(sel) {
+  const s = $("tplSel"), cur = sel != null ? sel : s.value;
+  s.length = 1;
+  templates.forEach((t, i) => s.add(new Option(t.name, String(i))));
+  s.value = templates[cur] ? String(cur) : "";
+  try { localStorage.setItem("resultRankTool.tplSel", s.value); } catch (e) {}
+}
+// read what is inside one box: the PDF's own text if it has any, else the picture
+async function readBox(pdf, pageNo, b, worker, W2 = 1600) {
+  if (pageNo < 1 || pageNo > pdf.numPages) return "";
+  const page = await pdf.getPage(pageNo), v1 = page.getViewport({ scale: 1 });
+  const W = 1600, H = v1.height * 1600 / v1.width;
+  const X0 = b.x * W, Y0 = b.y * H, X1 = (b.x + b.w) * W, Y1 = (b.y + b.h) * H;
+  const pt = await pageText(pdf, pageNo);
+  if (pt) {
+    const its = pt.items.filter(i => { const cx = (i.x0 + i.x1) / 2, cy = (i.y0 + i.y1) / 2; return cx >= X0 && cx <= X1 && cy >= Y0 && cy <= Y1; });
+    if (its.length) return groupLines(its).text;
+  }
+  const band = await renderBand(pdf, pageNo, W2, Math.max(0, b.y - 0.003), Math.min(1, b.y + b.h + 0.003), false);
+  const cut = document.createElement("canvas");
+  const sx = Math.max(0, Math.round((b.x - 0.003) * band.width)), sw = Math.min(band.width - sx, Math.round((b.w + 0.006) * band.width));
+  cut.width = sw + 40; cut.height = band.height + 40;
+  const cx = cut.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cut.width, cut.height);
+  cx.drawImage(band, sx, 0, sw, band.height, 20, 20, sw, band.height);
+  band.width = band.height = 0;
+  await worker.setParameters({ tessedit_pageseg_mode: "6" });
+  const t = (await worker.recognize(cut)).data.text;
+  await worker.setParameters({ tessedit_pageseg_mode: "3" });
+  cut.width = cut.height = 0;
+  return t.trim();
+}
+// read a box and understand it; if that fails, read it once more at double size
+async function readField(pdf, pageNo, b, worker, k) {
+  const ok = v => v != null && !(Array.isArray(v) && !v.length);
+  let v = parseField(k, await readBox(pdf, pageNo, b, worker, 1600));
+  if (!ok(v)) v = parseField(k, await readBox(pdf, pageNo, b, worker, 3200));
+  return v;
+}
+const GRADES = { "AA": 95, "A+": 85, "A": 70, "B+": 52, "B": 40, "C": 30, "D": 0 };
+function parseField(k, t) {
+  t = String(t || "");
+  if (k === "name") {
+    const best = t.split("\n").map(x => x.replace(/[^A-Za-z .'-]/g, " ").split(/\s+/).filter(w => /^[A-Z][A-Z.'-]*$/.test(w) && !/^(.)\1+$/.test(w)).join(" ")).sort((a, b) => b.length - a.length)[0] || "";
+    return best.length >= 3 ? best : null;
+  }
+  if (k === "roll") { for (const tok of t.split(/[\s:;,.()]+/)) { const d = toDigits(tok); if (d && /^\d{1,4}$/.test(d)) return parseInt(d, 10); } return null; }
+  if (k === "total") {
+    const nums = (t.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").match(/\d+(\.\d+)?/g) || []).map(Number).filter(n => Number.isInteger(n));
+    if (!nums.length) return null;
+    return { total: nums[0], full: nums.length > 1 && nums[1] >= nums[0] && nums[1] >= 100 ? nums[1] : null };
+  }
+  if (k === "pct") {
+    const m = t.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").match(/(\d{1,3}(?:\.\d+)?)\s*%/) || t.match(/(\d{1,3}\.\d+)/);
+    if (!m) return null;
+    const v = parseFloat(m[1]); return v >= 0 && v <= 100 ? { p: v, dec: m[1].includes(".") ? m[1].split(".")[1].length : 0 } : null;
+  }
+  if (k === "subj") {
+    const out = [];
+    t.split("\n").map(x => x.trim()).filter(Boolean).forEach(line => {
+      const m = line.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+      if (m) { out.push({ n: "Subject " + (out.length + 1), p: parseFloat(m[1]) }); return; }
+      const g = line.toUpperCase().replace(/T$/, "+").replace(/\s/g, "").match(/^(AA|A\+|A|B\+|B|C|D)$/);
+      if (g) out.push({ n: "Subject " + (out.length + 1), p: GRADES[g[1]], g: g[1] });
+    });
+    return out;
+  }
+  if (k === "school") { const l = t.split("\n").map(x => x.trim()).sort((a, b) => b.length - a.length)[0] || ""; return l.replace(/[^A-Za-z0-9 .()&'-]/g, "").trim().toUpperCase() || null; }
+  return t;
+}
+// one student by a taught card; base = pages before this card
+async function readTplCard(pdf, base, T, worker, file) {
+  const s = blankStudent(`${file.name} — পাতা ${base + 1}`);
+  s.fixed = true; s.page = base + 1;
+  const got = {};
+  for (const f of TFIELDS) {
+    const b = T.boxes[f.k];
+    if (!b) continue;
+    if (f.k === "school" && ($("school").value.trim() || schoolTried)) continue;
+    got[f.k] = await readField(pdf, base + b.pg, b, worker, f.k);
+  }
+  if (got.school) { schoolTried = true; $("school").value = got.school; try { localStorage.setItem("resultRankTool.school", got.school); } catch (e) {} }
+  s.name = got.name || "";
+  s.roll = got.roll != null ? got.roll : null;
+  if (got.subj) s.subj = got.subj;
+  const tt = got.total || {}, pp = got.pct || null;
+  s.full = tt.full || T.full || null;
+  s.pct = pp ? pp.p : null; s.pctDec = pp ? pp.dec : null;
+  let total = tt.total != null ? tt.total : null;
+  const tol = pp ? 0.5 * Math.pow(10, -(pp.dec || 0)) + 0.001 : 0;
+  if (total != null && s.full && pp) { s.status = Math.abs(total / s.full * 100 - pp.p) < tol ? "ok" : "chk"; s.note = s.status === "ok" ? "" : "টোটাল আর শতকরা মেলেনি — দেখে নিন"; }
+  else if (total == null && pp && s.full) { total = Math.round(pp.p * s.full / 100); s.status = "chk"; s.note = "শতকরা থেকে হিসেব — দেখে নিন"; }
+  else if (total != null) { s.status = "chk"; s.note = "শতকরা পড়া যায়নি — দেখে নিন"; }
+  else { s.status = "bad"; s.note = "টোটাল পড়া যায়নি"; }
+  s.total = total;
+  s.raw = [got.total ? `${tt.total}${tt.full ? " / " + tt.full : ""}` : "", pp ? pp.p + "%" : ""].filter(Boolean).join("  ");
+  if (s.roll == null) { s.status = "bad"; s.note = (s.note ? s.note + "; " : "") + "রোল পড়া যায়নি"; }
+  if (!s.name && s.status === "ok") { s.status = "chk"; s.note = "নাম পড়া যায়নি"; }
+  s.year = yearFrom(file.name);
+  const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
+  if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
+  return s;
+}
+
+// ----- the teaching window
+const tState = { pdf: null, file: null, field: null, boxes: {}, worker: null, drag: null };
+function tDrawBoxes() {
+  $("tStage").querySelectorAll(".tbx").forEach(x => x.remove());
+  const pg = parseInt($("tPg").value, 10) || 1;
+  for (const f of TFIELDS) {
+    const b = tState.boxes[f.k];
+    if (!b || b.pg !== pg) continue;
+    const d = document.createElement("div");
+    d.className = "tbx"; d.style.borderColor = f.c;
+    Object.assign(d.style, { left: b.x * 100 + "%", top: b.y * 100 + "%", width: b.w * 100 + "%", height: b.h * 100 + "%" });
+    d.innerHTML = `<span style="background:${f.c}">${esc(f.t.split(" (")[0])}</span>`;
+    $("tStage").appendChild(d);
+  }
+}
+function tFieldsUI() {
+  $("tFields").innerHTML = TFIELDS.map(f => `<button class="tf${tState.field === f.k ? " on" : ""}" data-tf="${f.k}" style="border-color:${f.c};${tState.field === f.k ? "background:" + f.c : "color:" + f.c}">${tState.boxes[f.k] ? "✔ " : ""}${esc(f.t)}</button>`).join("");
+  $("tFields").querySelectorAll("[data-tf]").forEach(b => b.addEventListener("click", () => { tState.field = b.dataset.tf; tFieldsUI(); }));
+}
+async function tShowPage() {
+  if (!tState.pdf) return;
+  const per = parseInt($("tPer").value, 10) || 1, pg = Math.max(1, Math.min(per, parseInt($("tPg").value, 10) || 1));
+  $("tPg").value = pg;
+  const c = await renderBand(tState.pdf, pg, 1600, 0, 1, false);
+  const t = $("tCan"); t.width = c.width; t.height = c.height; t.getContext("2d").drawImage(c, 0, 0); c.width = c.height = 0;
+  tDrawBoxes();
+}
+async function tReadAll() {
+  if (!tState.pdf) return;
+  if (!tState.worker) { $("tRead").textContent = "পড়ার যন্ত্র চালু হচ্ছে…"; tState.worker = await Tesseract.createWorker("eng"); }
+  const parts = [];
+  for (const f of TFIELDS) {
+    const b = tState.boxes[f.k];
+    if (!b) continue;
+    const v = await readField(tState.pdf, b.pg, b, tState.worker, f.k);
+    let txt = "—";
+    if (f.k === "total" && v) txt = v.total + (v.full ? " / " + v.full : "");
+    else if (f.k === "pct" && v) txt = v.p + "%";
+    else if (f.k === "subj") txt = v && v.length ? v.length + "টা বিষয়: " + v.map(x => x.g || x.p + "%").join(", ") : "—";
+    else if (v != null) txt = String(v);
+    parts.push(`<span style="color:${f.c};font-weight:bold">${esc(f.t.split(" (")[0])}:</span> ${esc(txt)} ${v == null || (Array.isArray(v) && !v.length) ? "❌" : "✔"}`);
+  }
+  $("tRead").innerHTML = parts.join(" &nbsp;•&nbsp; ") || "এখনো কোনো চৌকো আঁকা হয়নি।";
+}
+$("teachBtn").addEventListener("click", () => { $("teach").hidden = false; tState.boxes = {}; tState.field = "name"; tFieldsUI(); $("tRead").textContent = ""; });
+$("tClose").addEventListener("click", () => { $("teach").hidden = true; });
+$("tFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  tState.file = f; $("tFileName").textContent = f.name;
+  tState.pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+  await tShowPage();
+});
+["tPg", "tPer"].forEach(id => $(id).addEventListener("change", tShowPage));
+(function () {
+  const st = $("tStage");
+  const pos = e => { const r = $("tCan").getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+  st.addEventListener("pointerdown", e => {
+    if (!tState.pdf) { alert("আগে একটা PDF বেছে নিন।"); return; }
+    if (!tState.field) { alert("আগে ওপরের একটা বোতাম বাছুন (যেমন নাম)।"); return; }
+    tState.drag = pos(e); st.setPointerCapture(e.pointerId);
+  });
+  st.addEventListener("pointermove", e => {
+    if (!tState.drag) return;
+    const a = tState.drag, b = pos(e), pg = parseInt($("tPg").value, 10) || 1;
+    tState.boxes[tState.field] = { pg, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+    tDrawBoxes();
+  });
+  st.addEventListener("pointerup", async () => {
+    if (!tState.drag) return;
+    tState.drag = null;
+    const b = tState.boxes[tState.field];
+    if (!b || b.w < 0.01 || b.h < 0.005) { delete tState.boxes[tState.field]; tDrawBoxes(); return; }
+    // move on to the next field not yet drawn
+    const next = TFIELDS.find(f => !tState.boxes[f.k]);
+    tState.field = next ? next.k : tState.field;
+    tFieldsUI();
+    await tReadAll();
+  });
+})();
+$("tSave").addEventListener("click", () => {
+  const name = $("tName").value.trim();
+  if (!tState.boxes.total && !tState.boxes.pct) { alert("অন্তত টোটাল বা শতকরার চৌকো আঁকুন।"); return; }
+  if (!tState.boxes.roll) { alert("রোলের চৌকো আঁকুন — র‍্যাংকের জন্য রোল লাগে।"); return; }
+  if (!name) { alert("একটা নাম দিন, যেমন: Class IX card"); return; }
+  const T = { name, P: parseInt($("tPer").value, 10) || 1, boxes: tState.boxes };
+  const i = templates.findIndex(t => t.name === name);
+  if (i >= 0) templates[i] = T; else templates.push(T);
+  saveTemplates(); fillTplSel(i >= 0 ? i : templates.length - 1);
+  $("teach").hidden = true;
+  alert(`"${name}" সেভ হলো। এখন "শেখানো কার্ড" ঘরে এটা বাছা আছে — PDF দিলে এভাবেই পড়বে।`);
+});
+$("tplDel").addEventListener("click", () => {
+  const i = $("tplSel").value;
+  if (i === "") { alert("আগে ঘর থেকে কোন শেখানো কার্ড মুছবেন বাছুন।"); return; }
+  if (!confirm(`"${templates[i].name}" মুছে দেবেন?`)) return;
+  templates.splice(+i, 1); saveTemplates(); fillTplSel("");
+});
+$("tplSel").addEventListener("change", () => { try { localStorage.setItem("resultRankTool.tplSel", $("tplSel").value); } catch (e) {} });
+fillTplSel((() => { try { return localStorage.getItem("resultRankTool.tplSel") || ""; } catch (e) { return ""; } })());
+
 // ---------- run ----------
 let busy = false, schoolTried = false;
 async function run(fileList) {
@@ -1107,11 +1406,22 @@ async function run(fileList) {
     items.forEach(it => queue.push(Object.assign({ kind: "page", f, doc }, it)));
     total += items.length; upd();
   };
+  const TPL = $("tplSel").value !== "" ? templates[+$("tplSel").value] : null;
   async function doFile(f, w) {
     let pdf;
     try { pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; }
     catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); return; }
     const n = pdf.numPages;
+    if (TPL) {
+      // taught card: one student every TPL.P pages, read only the boxes
+      const count = Math.floor(n / TPL.P), items = [];
+      for (let k = 0; k < count; k++) items.push({ kind: "tpl", base: k * TPL.P });
+      if (!items.length) { pdf.destroy(); return; }
+      const doc = { pdf, left: items.length };
+      items.forEach(it => queue.push(Object.assign({ f, doc }, it)));
+      total += items.length; upd();
+      return;
+    }
     if (P > 0) {
       // the user told us the card size: one student every P pages, total on page "pref" of each card
       const count = Math.floor(n / P), items = [];
@@ -1155,13 +1465,14 @@ async function run(fileList) {
       running++;
       try {
         if (t.kind === "file") await doFile(t.f, w);
+        else if (t.kind === "tpl") out.push(await readTplCard(t.doc.pdf, t.base, TPL, w, t.f));
         else {
           const st = await findMarks(t.doc.pdf, t.pages, w, t.f, t.opt || {});
           if (st) out.push(st);
           else if (t.must) { const b = blankStudent(`${t.f.name} — পাতা ${t.pages[0]}`); b.note = "এই পাতায় নাম্বার পাওয়া যায়নি"; out.push(b); }
         }
       } catch (e) { const b = blankStudent(t.f.name); b.note = "সমস্যা: " + e.message; out.push(b); }
-      if (t.kind === "page" && --t.doc.left === 0) t.doc.pdf.destroy();
+      if ((t.kind === "page" || t.kind === "tpl") && --t.doc.left === 0) t.doc.pdf.destroy();
       running--; done++; upd();
     }
   }));
