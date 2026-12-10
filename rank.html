@@ -791,7 +791,7 @@ function subjName(cls, i, own) {
 }
 // promotion: "yes" (goes up), "no" (not promoted / failed), "left" (left the school)
 const PROMO = { yes: "উঠবে (Promoted)", no: "উঠবে না (Not Promoted)", left: "TC নিয়ে চলে গেছে", absent: "পরীক্ষা দেয়নি" };
-const PROMO_EN = { no: "Not Promoted", left: "Left with TC", absent: "Did not appear" };
+const PROMO_EN = { yes: "Promoted", no: "Not Promoted", left: "Left with TC", absent: "Did not appear" };
 function promoOf(s) {
   if (s.promo) return s.promo;
   const r = ruleOf(s.cls), d = dInfo(s);
@@ -1036,7 +1036,7 @@ function draw() {
     const hL = { 0: `Class ${esc(cls)} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${esc(next)} New Roll`, 1: "Name", 2: "Total", 3: "D" };
     const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
     hL[5] = "Remark";
-    const idsL = list.some(s => promoOf(s) !== "yes") ? ids.concat([5]) : ids;
+    const idsL = ids.concat([5]);   // Remark column always: "Promoted" by default
     p += `<h3>পাতা: Class ${esc(cls)}-${esc(sec)}</h3><div class="two">
       <div><table><tr>${idsL.map(c => cell("th", `${sec}|L|h|${c}`, `${sec}|L|${c}`, hL[c], true, false)).join("")}</tr>${L.map(s => `<tr>${idsL.map(c => cell("td", `${sec}|L|${s.roll}|${c}`, `${sec}|L|${c}`, esc(valL(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div>
       <div><table class="newt"><tr>${ids.map(c => cell("th", `${sec}|R|h|${c}`, `${sec}|R|${c}`, hR[c], true, false)).join("")}</tr>${R.map(s => `<tr>${ids.map(c => cell("td", `${sec}|R|${s.roll}|${c}`, `${sec}|R|${c}`, esc(valR(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div></div>`;
@@ -1121,7 +1121,7 @@ async function downloadExcel() {
   for (const { sec, list } of groups) {
     const ws = wb.addWorksheet(`Class ${cls}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
     const ids = colIds(cls), k = ids.length;
-    const idsL = list.some(s => promoOf(s) !== "yes") ? ids.concat([5]) : ids, kL = idsL.length, R0 = kL + 2;   // left block, a gap, right block from column R0
+    const idsL = ids.concat([5]), kL = idsL.length, R0 = kL + 2;   // Remark column always: "Promoted" by default   // left block, a gap, right block from column R0
     const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 14, 1: 30, 2: 9, 3: 6 };
     ws.columns = idsL.map(c => ({ width: W[c] })).concat([{ width: 3 }], ids.map(c => ({ width: WR[c] })));
     titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, kL + 1 + k);
@@ -1133,7 +1133,7 @@ async function downloadExcel() {
     const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" });
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
-      if (a) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || id === 5) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
+      if (a) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || (id === 5 && c.value !== "Promoted")) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
       if (b) ids.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
       ws.getRow(r).height = 21;
     }
