@@ -49,6 +49,8 @@
   .chip.on { background: #1f3b7a; } .chip.on a { color: #fff; font-weight: bold; }
   .chip a { color: #1f3b7a; text-decoration: none; }
   .del { font-size: 12px; padding: 2px 8px; background: #c0392b; color: #fff; border-radius: 10px; margin-left: 4px; }
+  .rerankBar { position: sticky; bottom: 0; background: #fff; border-top: 2px solid #1f3b7a; padding: 10px 0 4px; margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #rerank { background: #e67e22; color: #fff; font-weight: bold; }
   .smallbtn { font-size: 14px; padding: 7px 12px; background: #e9eef7; color: #1f3b7a; border: 1px solid #9fb0cc; border-radius: 8px; font-family: inherit; }
   #store table td, #store table th { padding: 6px 8px; }
   #store .acts button { font-size: 14px; padding: 5px 10px; margin: 2px; border-radius: 6px; }
@@ -115,6 +117,10 @@
     <p class="small">নাম, রোল বা টোটাল ভুল থাকলে ঘরে ক্লিক করে ঠিক করে দিন — র‍্যাংক নিজে থেকে বদলে যাবে। দুজনের টোটাল সমান হলে পুরনো রোল যার ছোট, সে আগে।</p>
     <div id="warn"></div>
     <div id="tableWrap"></div>
+    <div class="rerankBar">
+      <button id="rerank">🔄 র‍্যাংক আবার সাজান</button>
+      <span id="rerankMsg" class="small">লাল / হলুদ ঘরে নাম্বার, রোল বা নাম ঠিক করে এই বোতাম টিপুন — নতুন রোল আবার সাজানো হবে, আর ঠিক করা ফল জমা থাকবে।</span>
+    </div>
   </div>
 
   <div class="card">
@@ -457,6 +463,16 @@ async function restore(file) {
   save(); draw();
   alert("ব্যাকআপ ফেরত আনা হয়েছে।");
 }
+// commit whatever box is being typed in, then work out the new rolls again
+$("rerank").addEventListener("click", () => {
+  const a = document.activeElement;
+  if (a && a.tagName === "INPUT" && a.dataset && a.dataset.k) a.dispatchEvent(new Event("change"));
+  save(); draw();
+  const mine = students.filter(s => (s.cls || "?") === activeCls);
+  const nBad = mine.filter(s => s.status === "bad").length;
+  $("rerankMsg").innerHTML = `<b>✔ নতুন রোল আবার সাজানো হলো (${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})।</b> ` +
+    (nBad ? `এখনো ${nBad}টা লাল সারি বাকি আছে।` : "সব ঠিক আছে — এবার Excel নামান।");
+});
 $("bkBtn").addEventListener("click", () => { save(); backup(); });
 $("bkIn").addEventListener("change", e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ""; });
 
