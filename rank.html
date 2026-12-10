@@ -192,6 +192,26 @@ function parseTotalLine(text) {
   return { pct, pctDec, ints, raw: text.trim() };
 }
 
+// "(Name of the student) : SUBHAJIT KISKU", "(Section): A", "(Roll no.): 1"
+function studentInfo(text) {
+  const out = { name: null, roll: null, sec: null };
+  for (const line of text.split("\n")) {
+    let m = line.match(/Name\s*of\s*the\s*stud\w*\W*[:;]?\s*([A-Za-z][A-Za-z .'-]{1,60})/i);
+    if (m && !out.name) {
+      // keep words made of letters; drop short scraps at the end that come from the dotted line under the name
+      // names are printed in CAPITALS, so small-letter scraps and "NNN"-like scraps are dropped
+      const words = m[1].replace(/[^A-Za-z .'-]/g, " ").split(/\s+/).filter(w => /^[A-Z][A-Z.'-]*$/.test(w) && !/^(.)\1+$/.test(w));
+      while (words.length > 1 && words[words.length - 1].replace(/[^A-Z]/g, "").length <= 2) words.pop();
+      const nm = words.join(" ");
+      if (nm.replace(/[^A-Z]/g, "").length >= 3) out.name = nm;
+    }
+    m = line.match(/Roll\s*[a-z0]{0,3}\.?\W{0,3}[:;]?\s*([0-9OolI|S$]{1,4})/i);
+    if (m && out.roll == null) { const d = toDigits(m[1]); if (d && /^\d+$/.test(d)) out.roll = parseInt(d, 10); }
+    m = line.match(/\(Section\)\s*[:;]?\s*([A-Z])\b/);
+    if (m && !out.sec) out.sec = m[1];
+  }
+  return out;
+}
 function headerInfo(text) {
   const lines = text.split("\n").map(s => s.trim()).filter(Boolean);
   let cls = null, sec = null, roll = null, name = null;
@@ -211,6 +231,27 @@ function headerInfo(text) {
 }
 
 // ---------- PDF + OCR ----------
+// a horizontal band of a page (y0..y1 as parts of the page height), W px wide; bw = make black & white
+async function renderBand(pdf, pno, W, y0, y1, bw) {
+  const page = await pdf.getPage(pno);
+  const v1 = page.getViewport({ scale: 1 });
+  const scale = W / v1.width;
+  const full = page.getViewport({ scale });
+  const vp = page.getViewport({ scale, offsetY: -Math.round(full.height * y0) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(full.width); canvas.height = Math.round(full.height * (y1 - y0));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const im = ctx.getImageData(0, 0, canvas.width, canvas.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = Math.min(d[i], d[i + 1], d[i + 2]);
+    const v = bw ? (g < 140 ? 0 : 255) : g;
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(im, 0, 0);
+  return canvas;
+}
 async function renderPage(pdf, pno, header) {
   const page = await pdf.getPage(pno);
   const v1 = page.getViewport({ scale: 1 });
@@ -254,6 +295,19 @@ async function ocrPage(pdf, p, worker, file, label) {
   const tl = parseTotalLine(pctLines[pctLines.length - 1]);
   if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; s.raw = tl.raw; }
   s.page = p;
+  // the page before the marks page has "(Name of the student) : …" and "(Roll no.): …" with no QR code beside them — read those
+  if (p > 1) {
+    try {
+      // only the student-details band (about 48%–72% down the page), in grey (bold names read better than black & white)
+      const cut = await renderBand(pdf, p - 1, 1600, 0.52, 0.68, false);
+      const inf = await worker.recognize(cut);
+      cut.width = cut.height = 0;
+      const info = studentInfo(inf.data.text);
+      if (info.name) { if (s.name && s.name !== info.name) s.altName = s.name; s.name = info.name; }
+      if (info.roll != null) s.roll = info.roll;
+      if (info.sec && !s.sec) s.sec = info.sec;
+    } catch (e) { /* keep what the marks page gave */ }
+  }
   // result year: from the file name (…_2026.pdf), else from the page itself
   s.year = yearFrom(file.name) || yearFrom(hdr.data.text) || yearFrom(data.text);
   // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
@@ -356,7 +410,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -574,7 +628,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td class="st">${esc(s.note || "ঠিক আছে")}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
+        <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
   }
