@@ -790,8 +790,8 @@ function subjName(cls, i, own) {
   return subjNameCache[key];
 }
 // promotion: "yes" (goes up), "no" (not promoted / failed), "left" (left the school)
-const PROMO = { yes: "উঠবে", no: "উঠবে না", left: "স্কুল ছেড়েছে" };
-const PROMO_EN = { no: "Not Promoted", left: "Left School" };
+const PROMO = { yes: "উঠবে (Promoted)", no: "উঠবে না (Not Promoted)", left: "TC নিয়ে চলে গেছে", absent: "পরীক্ষা দেয়নি" };
+const PROMO_EN = { no: "Not Promoted", left: "Left with TC", absent: "Did not appear" };
 function promoOf(s) {
   if (s.promo) return s.promo;
   const r = ruleOf(s.cls), d = dInfo(s);
@@ -993,7 +993,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${promoOf(s) !== "yes" ? ";background:#ffd9d9;font-weight:bold" : ""}">${["yes", "no", "left"].map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${promoOf(s) !== "yes" ? ";background:#ffd9d9;font-weight:bold" : ""}">${["yes", "no", "left", "absent"].map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
@@ -1017,8 +1017,8 @@ function draw() {
   }
   if (groups.some(g => g.sec === "?")) w.push("কয়েকজনের সেকশন পড়া যায়নি — Section ঘরে A / B বসিয়ে দিন।");
   const nr = mine.filter(s => s.newRoll == null && promoOf(s) === "yes").length;
-  const nNo = mine.filter(s => promoOf(s) === "no").length, nLeft = mine.filter(s => promoOf(s) === "left").length;
-  if (nNo || nLeft) w.push(`নতুন রোল পাবে না: উঠবে না ${nNo} জন, স্কুল ছেড়েছে ${nLeft} জন।`);
+  const nNo = mine.filter(s => promoOf(s) === "no").length, nLeft = mine.filter(s => promoOf(s) === "left").length, nAb = mine.filter(s => promoOf(s) === "absent").length;
+  if (nNo || nLeft || nAb) w.push(`নতুন রোল পাবে না: উঠবে না ${nNo} জন, TC নিয়ে চলে গেছে ${nLeft} জন, পরীক্ষা দেয়নি ${nAb} জন।`);
   if (nr) w.push(nr + " জনের টোটাল, রোল বা সেকশন নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
   $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("");
 
@@ -1147,7 +1147,7 @@ async function downloadExcel() {
     }
     const notR = list.filter(s => s.newRoll == null && promoOf(s) === "yes");
     let r = 6 + n + (rl && rl.showD ? 1 : 0);
-    for (const [kind, head] of [["no", `Not Promoted (will remain in Class ${cls})`], ["left", "Left School"]]) {
+    for (const [kind, head] of [["no", `Not Promoted (will remain in Class ${cls})`], ["absent", "Did not appear in the examination"], ["left", "Left the school with TC"]]) {
       const lst = byOldRoll(list.filter(s => promoOf(s) === kind));
       if (!lst.length) continue;
       ws.getCell(r, 1).value = head + ":"; ws.getCell(r, 1).font = { bold: true, size: 12, color: { argb: "FFC00000" } };
