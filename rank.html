@@ -96,7 +96,7 @@
       <span class="small">(এই PDF-এ টোটাল ৩ নম্বর পাতায় থাকে। না পেলে টুল নিজে অন্য পাতায় খুঁজবে।)</span>
     </div>
     <div class="row" style="margin-top:10px">
-      <label>School name: <input id="school" style="width:340px;font-size:15px" placeholder="e.g. BANDIPUR HIGH SCHOOL (H.S.)"></label>
+      <label>School name: <input id="school" style="width:340px;font-size:15px" placeholder="এখানে স্কুলের নাম লিখুন (ফাঁকা থাকলে PDF থেকে নিজে বসবে)"></label>
       <span class="small">Excel-এর প্রতিটা পাতার ওপরে ছাপা হবে। একবার লিখলে মনে থাকবে।</span>
     </div>
     <div class="row" style="margin-top:10px">
@@ -303,6 +303,19 @@ async function ocrPage(pdf, p, worker, file, label) {
       const inf = await worker.recognize(cut);
       cut.width = cut.height = 0;
       const info = studentInfo(inf.data.text);
+      // school name box empty? take it once from the report card: "(Name of the School) : BANDIPUR HIGH SCHOOL"
+      if (!$("school").value.trim() && !schoolTried) {
+        schoolTried = true;
+        const sc = await renderBand(pdf, p - 1, 1600, 0.10, 0.24, false);
+        const st = (await worker.recognize(sc)).data.text;
+        sc.width = sc.height = 0;
+        const m = st.match(/Name\s*of\s*the\s*Sch\w*\W*[:;]?\s*([A-Z][A-Z0-9 .,()&'-]{3,80})/);
+        if (m) {
+          const nm = m[1].replace(/\s+/g, " ").trim();
+          $("school").value = nm;
+          try { localStorage.setItem("resultRankTool.school", nm); } catch (e) {}
+        }
+      }
       if (info.name) { if (s.name && s.name !== info.name) s.altName = s.name; s.name = info.name; }
       if (info.roll != null) s.roll = info.roll;
       if (info.sec && !s.sec) s.sec = info.sec;
@@ -804,11 +817,11 @@ $("clsSel").addEventListener("change", () => {
 });
 
 // ---------- run ----------
-let busy = false;
+let busy = false, schoolTried = false;
 async function run(fileList) {
   const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!files.length || busy) return;
-  busy = true;
+  busy = true; schoolTried = false;
   $("prog").textContent = "…"; $("barIn").style.width = "0";
   $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হচ্ছে…";
   const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
