@@ -95,8 +95,12 @@
     </div>
     <div id="drop">অথবা PDF গুলো এখানে টেনে এনে ছেড়ে দিন</div>
     <div class="row" style="margin-top:12px">
-      <label>নাম্বারের পাতা নম্বর: <input id="pageNo" type="number" value="3" min="1" max="20" style="width:60px;font-size:15px"></label>
-      <span class="small">(এই PDF-এ টোটাল ৩ নম্বর পাতায় থাকে। না পেলে টুল নিজে অন্য পাতায় খুঁজবে।)</span>
+      <label>প্রতি ছাত্রের কার্ড: <select id="perStu" style="font-size:15px"><option value="0">নিজে বুঝে নেবে</option></select></label>
+      <label>টোটাল আছে কার্ডের <input id="pageNo" type="number" value="3" min="1" max="20" style="width:55px;font-size:15px"> নম্বর পাতায়</label>
+      <label>নাম-রোল আছে <select id="namePg" style="font-size:15px"><option value="0">নিজে বুঝে নেবে</option></select></label>
+      <label>D দেখবে <select id="dPg" style="font-size:15px"><option value="0">টোটালের পাতাতেই</option></select></label>
+      <label>স্কুলের নাম আছে <select id="schPg" style="font-size:15px"><option value="0">নিজে বুঝে নেবে</option></select></label>
+      <span class="small">(ক্লাস V–VIII-এর কার্ড ৬ পাতার, টোটাল ৩ নম্বর পাতায়। ক্লাস IX-এর মতো এক পাতার কার্ড হলে "1 পাতা" আর টোটাল "1" দিন। সাধারণত "নিজে বুঝে নেবে" রাখলেই চলে। এই ঘরগুলো মনে থাকে।)</span>
     </div>
     <div class="row" style="margin-top:10px">
       <label>School name: <input id="school" style="width:340px;font-size:15px" placeholder="এখানে স্কুলের নাম লিখুন (ফাঁকা থাকলে PDF থেকে নিজে বসবে)"></label>
@@ -181,6 +185,7 @@ function toDigits(tok) {
 }
 
 function parseTotalLine(text) {
+  text = text.replace(/(\d)\s*[.,]\s+(\d{1,2})\s*%/g, "$1.$2%");
   // e.g. "Total 211 297 508/1200 42.33%"  (OCR may give "$08) 1200", "508/120", etc.)
   const pIdx = text.lastIndexOf("%");
   if (pIdx < 0) return null;
@@ -198,10 +203,30 @@ function parseTotalLine(text) {
 
 // "(Name of the student) : SUBHAJIT KISKU", "(Section): A", "(Roll no.): 1"
 function studentInfo(text) {
-  const out = { name: null, roll: null, sec: null };
-  for (const line of text.split("\n")) {
+  const out = { name: null, roll: null, sec: null, cls: null };
+  const L = text.split("\n").map(x => x.trim()).filter(Boolean);
+  // "Name of the Student   Class   Roll No."  then next line  "MANISH PATRA   Class IX (A)   1"
+  for (let i = 0; i < L.length - 1; i++) {
+    const lab = L[i];
+    const after = lab.replace(/.*Name\s*of\s*the\s*Stud\w*\W*/i, "");
+    if (/Name\s*of\s*the\s*Stud/i.test(lab) && after.replace(/Class|Roll\s*No\.?|[^A-Za-z]/gi, "").length < 3) {
+      const nx = L[i + 1];
+      const nmPart = nx.split(/\bClass\b/i)[0];
+      const words = nmPart.replace(/[^A-Za-z .'-]/g, " ").split(/\s+/).filter(w => /^[A-Z][A-Z.'-]*$/.test(w) && !/^(.)\1+$/.test(w));
+      while (words.length > 1 && words[words.length - 1].replace(/[^A-Z]/g, "").length <= 2) words.pop();
+      if (words.join("").length >= 3) out.name = words.join(" ");
+      if (/Roll/i.test(lab)) {
+        const toks = nx.split(/\s+/).filter(Boolean);
+        for (let k = toks.length - 1; k >= 0; k--) { const d = toDigits(toks[k]); if (d && /^\d{1,4}$/.test(d)) { out.roll = parseInt(d, 10); break; } }
+      }
+      break;
+    }
+  }
+  const cm = text.match(/Class\s+([IVX]{1,4})\s*[\(\[{]\s*([A-Z])\s*[\)\]}]/);
+  if (cm && ROMAN.includes(cm[1])) { out.cls = cm[1]; out.sec = cm[2]; }
+  for (const line of L) {
     let m = line.match(/Name\s*of\s*the\s*stud\w*\W*[:;]?\s*([A-Za-z][A-Za-z .'-]{1,60})/i);
-    if (m && !out.name) {
+    if (m && !out.name && !/^(Class|Roll)/i.test(m[1].trim())) {
       // keep words made of letters; drop short scraps at the end that come from the dotted line under the name
       // names are printed in CAPITALS, so small-letter scraps and "NNN"-like scraps are dropped
       const words = m[1].replace(/[^A-Za-z .'-]/g, " ").split(/\s+/).filter(w => /^[A-Z][A-Z.'-]*$/.test(w) && !/^(.)\1+$/.test(w));
@@ -210,7 +235,7 @@ function studentInfo(text) {
       if (nm.replace(/[^A-Z]/g, "").length >= 3) out.name = nm;
     }
     m = line.match(/Roll\s*[a-z0]{0,3}\.?\W{0,3}[:;]?\s*([0-9OolI|S$]{1,4})/i);
-    if (m && out.roll == null) { const d = toDigits(m[1]); if (d && /^\d+$/.test(d)) out.roll = parseInt(d, 10); }
+    if (m && out.roll == null && !/Name\s*of/i.test(line)) { const d = toDigits(m[1]); if (d && /^\d+$/.test(d)) out.roll = parseInt(d, 10); }
     m = line.match(/\(Section\)\s*[:;]?\s*([A-Z])\b/);
     if (m && !out.sec) out.sec = m[1];
   }
@@ -218,14 +243,14 @@ function studentInfo(text) {
 }
 // subject rows, top to bottom. Every row has one "%" in the last column; if the reader skipped a row
 // (a gap twice the normal row distance), that row is cut out and read again on its own.
-async function readSubjects(data, canvas, worker) {
+async function readSubjects(data, canvas, worker, keepLast) {
   const lineOf = w => {
     const cy = (w.bbox.y0 + w.bbox.y1) / 2, cx = (w.bbox.x0 + w.bbox.x1) / 2;
     return (data.lines || []).find(l => l.bbox.y0 <= cy && cy <= l.bbox.y1 && l.bbox.x0 <= cx && cx <= l.bbox.x1 && l.text.includes("%"));
   };
-  const pw = (data.words || []).filter(w => w.text.includes("%")).sort((a, b) => a.bbox.y0 - b.bbox.y0);
+  const pw = (data.words || []).filter(w => w.text.includes("%") && !/\d\s*[-–]\s*\d/.test(w.text) && !isScale((lineOf(w) || { text: "" }).text)).sort((a, b) => a.bbox.y0 - b.bbox.y0);
   if (pw.length < 2) return [];
-  const rows = pw.slice(0, -1).map(w => ({ y: w.bbox.y0, h: w.bbox.y1 - w.bbox.y0, text: (lineOf(w) || { text: "" }).text }));
+  const rows = (keepLast ? pw : pw.slice(0, -1)).map(w => ({ y: w.bbox.y0, h: w.bbox.y1 - w.bbox.y0, text: (lineOf(w) || { text: "" }).text }));
   const diffs = [];
   for (let i = 1; i < rows.length; i++) diffs.push(rows[i].y - rows[i - 1].y);
   const sorted = diffs.slice().sort((a, b) => a - b);
@@ -274,11 +299,18 @@ function rowMakesSense(t) {
 function parseSubjects(lines) {
   const out = [];
   lines.forEach((line, i) => {
+    line = line.replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2");   // "47. 5%" -> "47.5%"
     const pIdx = line.lastIndexOf("%");
     const toks = line.slice(0, pIdx).trim().split(/[\s\/(),\[\]{}|]+/).filter(Boolean);
     if (!toks.length) return;
     let pt = toDigits(toks[toks.length - 1]);
     if (pt == null) return;
+    // "47 5%" (the dot was not seen): join it when the row's subject total agrees, e.g. 95 of 200 = 47.5%
+    if (toks.length >= 3 && /^\d{1,2}$/.test(pt) && /^\d{1,3}$/.test(toks[toks.length - 2] || "")) {
+      const joined = parseFloat(toks[toks.length - 2] + "." + pt), T = parseFloat(toDigits(toks[toks.length - 3]) || "NaN");
+      const F = T * 100 / joined;
+      if (joined > 0 && F >= 20 && F <= 300 && Math.abs(F - Math.round(F / 5) * 5) < 0.6) pt = toks[toks.length - 2] + "." + pt;
+    }
     if (!pt.includes(".") && pt.length > 3) pt = pt.slice(0, -2) + "." + pt.slice(-2);
     const pct = parseFloat(pt);
     if (!(pct >= 0 && pct <= 100)) return;
@@ -360,11 +392,13 @@ function blankStudent(label) {
   return { file: label, name: "", roll: null, cls: null, sec: null, total: null, full: null, pct: null, ints: [], raw: "", status: "bad", note: "" };
 }
 // read one page; returns a student if it is a marks page (has the % column), else null
-async function ocrPage(pdf, p, worker, file, label) {
+// grading-scale lines like "AA 90-100%" or "D 0-24%" are not marks
+const isScale = t => /\d\s*[-–]\s*\d+\s*%/.test(t);
+async function ocrPage(pdf, p, worker, file, label, opt = {}) {
   const canvas = await renderPage(pdf, p);
   const { data } = await worker.recognize(canvas);
   const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
-  const pctLines = lines.filter(l => l.includes("%"));
+  const pctLines = lines.filter(l => l.includes("%") && !isScale(l));
   if (pctLines.length < 3) { canvas.width = canvas.height = 0; return null; }   // not the marks page
   const s = blankStudent(label);
   // header: top-left part only (keeps the QR code out)
@@ -373,13 +407,42 @@ async function ocrPage(pdf, p, worker, file, label) {
   hc.width = hc.height = 0;
   Object.assign(s, headerInfo(hdr.data.text));
   if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
-  const tl = parseTotalLine(pctLines[pctLines.length - 1]);
-  s.subj = await readSubjects(data, canvas, worker);
+  // total: a "Grand Total … 6 / 1400 … 0.43%" style line if there is one, else the last % line (the table's Total row)
+  const gi = pctLines.map((l, i) => /\d\s*[\/|]\s*\d{3,4}/.test(l) ? i : -1).filter(i => i >= Math.max(0, pctLines.length - 3)).pop();
+  const tl = parseTotalLine(pctLines[gi != null ? gi : pctLines.length - 1]);
+  if (opt.dPage && opt.dPage !== p) {
+    const dc = await renderPage(pdf, opt.dPage);
+    const dd = (await worker.recognize(dc)).data;
+    s.subj = await readSubjects(dd, dc, worker, true);
+    dc.width = dc.height = 0;
+  } else s.subj = await readSubjects(data, canvas, worker);
   canvas.width = canvas.height = 0;
   if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; s.raw = tl.raw; }
   s.page = p;
   // the page before the marks page has "(Name of the student) : …" and "(Roll no.): …" with no QR code beside them — read those
-  if (p > 1) {
+  if (opt.info === "same" || typeof opt.info === "number") {
+    // name / roll on this same page (one-page cards like Class IX), or on a page the user chose
+    let txt = data.text;
+    if (typeof opt.info === "number" && opt.info !== p) { const ic = await renderBand(pdf, opt.info, 1600, 0, 1, false); txt = (await worker.recognize(ic)).data.text; ic.width = ic.height = 0; }
+    const info = studentInfo(txt);
+    if (info.name) { if (s.name && s.name !== info.name) s.altName = s.name; s.name = info.name; }
+    if (info.roll != null) s.roll = info.roll;
+    if (info.cls) s.cls = info.cls;
+    if (info.sec) s.sec = info.sec;
+    if (!$("school").value.trim() && !schoolTried) {
+      schoolTried = true;
+      const top = txt.split("\n").map(x => x.trim()).find(x => /^[A-Z][A-Z .()&'-]{5,}(SCHOOL|VIDYALAYA|INSTITUTION|ACADEMY|NIKETAN)/.test(x));
+      let nm = top;
+      if (!nm) {
+        // big heading at the top of the card: read that strip alone, in grey
+        const hb = await renderBand(pdf, p, 1600, 0, 0.09, false);
+        const ht = (await worker.recognize(hb)).data.text;
+        hb.width = hb.height = 0;
+        nm = (ht.split("\n").map(x => x.trim()).find(x => /(SCHOOL|VIDYALAYA|INSTITUTION|ACADEMY|NIKETAN)/i.test(x)) || "").replace(/[^A-Za-z0-9 .()&'-]/g, "").trim().toUpperCase();
+      }
+      if (nm) { $("school").value = nm; try { localStorage.setItem("resultRankTool.school", nm); } catch (e) {} }
+    }
+  } else if (p > 1) {
     try {
       // only the student-details band (about 48%–72% down the page), in grey (bold names read better than black & white)
       const cut = await renderBand(pdf, p - 1, 1600, 0.52, 0.68, false);
@@ -387,13 +450,13 @@ async function ocrPage(pdf, p, worker, file, label) {
       cut.width = cut.height = 0;
       const info = studentInfo(inf.data.text);
       // school name box empty? take it once from the report card: "(Name of the School) : BANDIPUR HIGH SCHOOL"
-      if (!$("school").value.trim() && !schoolTried) {
-        schoolTried = true;
+      if (!$("school").value.trim() && !schoolTried && info.name) {
         const sc = await renderBand(pdf, p - 1, 1600, 0.10, 0.24, false);
         const st = (await worker.recognize(sc)).data.text;
         sc.width = sc.height = 0;
         const m = st.match(/Name\s*of\s*the\s*Sch\w*\W*[:;]?\s*([A-Z][A-Z0-9 .,()&'-]{3,80})/);
         if (m) {
+          schoolTried = true;
           const nm = m[1].replace(/\s+/g, " ").trim();
           $("school").value = nm;
           try { localStorage.setItem("resultRankTool.school", nm); } catch (e) {}
@@ -404,6 +467,18 @@ async function ocrPage(pdf, p, worker, file, label) {
       if (info.sec && !s.sec) s.sec = info.sec;
     } catch (e) { /* keep what the marks page gave */ }
   }
+  if (opt.schoolPage && !$("school").value.trim() && !schoolTried) {
+    schoolTried = true;
+    try {
+      const sc = await renderBand(pdf, opt.schoolPage, 1600, 0, 0.35, false);
+      const st = (await worker.recognize(sc)).data.text;
+      sc.width = sc.height = 0;
+      const m = st.match(/Name\s*of\s*the\s*Sch\w*\W*[:;]?\s*([A-Z][A-Z0-9 .,()&'-]{3,80})/);
+      const top = m ? m[1] : (st.split("\n").map(x => x.trim()).find(x => /^[A-Z][A-Z .()&'-]{5,}(SCHOOL|VIDYALAYA|INSTITUTION|ACADEMY|NIKETAN)/.test(x)) || "");
+      const nm = top.replace(/\s+/g, " ").trim();
+      if (nm) { $("school").value = nm; try { localStorage.setItem("resultRankTool.school", nm); } catch (e) {} }
+    } catch (e) {}
+  }
   // result year: from the file name (…_2026.pdf), else from the page itself
   s.year = yearFrom(file.name) || yearFrom(hdr.data.text) || yearFrom(data.text);
   // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
@@ -412,10 +487,11 @@ async function ocrPage(pdf, p, worker, file, label) {
   return s;
 }
 // first marks page found among these pages (in this order)
-async function findMarks(pdf, pages, worker, file) {
+async function findMarks(pdf, pages, worker, file, opt = {}) {
   for (const p of pages) {
     if (p < 1 || p > pdf.numPages) continue;
-    const s = await ocrPage(pdf, p, worker, file, `${file.name} — পাতা ${p}`);
+    const o = typeof opt === "function" ? opt(p) : opt;
+    const s = await ocrPage(pdf, p, worker, file, `${file.name} — পাতা ${p}`, o);
     if (s) return s;
   }
   return null;
@@ -458,7 +534,7 @@ function decide(s, full) {
   const votes = [tRead, seSum].filter(v => v != null);
   let val = null, agree = 0;
   if (tRead != null && seSum != null && tRead === seSum) { val = tRead; agree = 2 + (pctOk(tRead) ? 1 : 0); }
-  else if (pctOk(tRead)) { val = tRead; agree = 2; }
+  else if (pctOk(tRead)) { val = tRead; agree = se.length ? 2 : 3; }
   else if (pctOk(seSum)) { val = seSum; agree = 2; }
   else if (tPct != null && s.pct > 0) { val = tPct; agree = 1; }
   s.full = F; s.total = val;
@@ -590,7 +666,7 @@ function canon(n) {
   let best = null, bs = 0;
   for (const S of SUBJECTS) {
     const y = S.toLowerCase();
-    const sc = y.includes(x) || x.includes(y) ? 1 : 1 - lev(x, y) / Math.max(x.length, y.length);
+    const sc = y.includes(x) || x.includes(y) ? 1 + y.length / 100 : 1 - lev(x, y) / Math.max(x.length, y.length);
     if (sc > bs) { bs = sc; best = S; }
   }
   return bs >= 0.6 ? best : null;
@@ -978,6 +1054,20 @@ async function downloadExcel() {
 }
 $("dl").addEventListener("click", () => downloadExcel().catch(e => alert("Excel বানাতে সমস্যা: " + e.message)));
 ROMAN.forEach(r => { const o = document.createElement("option"); o.value = o.textContent = r; $("clsSel").appendChild(o); });
+// card-layout boxes: fill the page choices and remember what was chosen
+for (let n = 1; n <= 10; n++) {
+  $("perStu").add(new Option(n + " পাতা", n));
+  $("namePg").add(new Option(n + " নম্বর পাতায়", n));
+  $("dPg").add(new Option(n + " নম্বর পাতায়", n));
+  $("schPg").add(new Option(n + " নম্বর পাতায়", n));
+}
+try {
+  const LY = JSON.parse(localStorage.getItem("resultRankTool.layout") || "{}");
+  ["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => { if (LY[id] != null) $(id).value = LY[id]; });
+} catch (e) {}
+["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => $(id).addEventListener("change", () => {
+  try { localStorage.setItem("resultRankTool.layout", JSON.stringify({ perStu: $("perStu").value, pageNo: $("pageNo").value, namePg: $("namePg").value, dPg: $("dPg").value, schPg: $("schPg").value })); } catch (e) {}
+}));
 // changing the Class box after reading: moves the last read batch to that class
 $("clsSel").addEventListener("change", () => {
   const c = $("clsSel").value;
@@ -1008,33 +1098,55 @@ async function run(fileList) {
   const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (total ? done / total * 100 : 100) + "%"; };
   upd();
   $("msg").textContent = "পড়া হচ্ছে… এই পাতা বন্ধ করবেন না।";
+  const P = parseInt($("perStu").value, 10) || 0, N = parseInt($("namePg").value, 10) || 0, D = parseInt($("dPg").value, 10) || 0, SC = parseInt($("schPg").value, 10) || 0;
+  // where to read name/roll, D and school name for a card that starts after page "base"
+  const optFor = (base, per) => ({ info: N ? base + N : (per === 1 ? "same" : undefined), dPage: D ? base + D : null, schoolPage: SC ? base + SC : null });
+  const queueCards = (f, pdf, items) => {
+    if (!items.length) { pdf.destroy(); return; }
+    const doc = { pdf, left: items.length };
+    items.forEach(it => queue.push(Object.assign({ kind: "page", f, doc }, it)));
+    total += items.length; upd();
+  };
   async function doFile(f, w) {
     let pdf;
     try { pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; }
     catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); return; }
     const n = pdf.numPages;
-    if (n <= 8) {
-      const order = [pref, pref + 1, pref - 1]; for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
-      const st = await findMarks(pdf, order, w, f);
-      if (st) { st.file = f.name; out.push(st); } else { const b = blankStudent(f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); }
-      pdf.destroy(); return;
+    if (P > 0) {
+      // the user told us the card size: one student every P pages, total on page "pref" of each card
+      const count = Math.floor(n / P), items = [];
+      if (n % P) $("msg").textContent = `${f.name}: ${n} পাতা — ${P} পাতা করে ধরলে শেষে ${n % P}টা পাতা বাড়তি থাকছে, দেখে নিন।`;
+      for (let k = 0; k < count; k++) { const base = k * P; items.push({ pages: [base + pref], opt: optFor(base, P), must: true }); }
+      return queueCards(f, pdf, items);
     }
-    // whole-class PDF: find the first two students' marks pages to learn how many pages each student has
-    const o1 = [pref, pref + 1, pref - 1]; for (let p = 1; p <= 10; p++) if (!o1.includes(p)) o1.push(p);
-    const s1 = await findMarks(pdf, o1, w, f);
+    // find the first marks page, then learn how many pages each student has
+    const o1 = [pref, pref + 1, pref - 1]; for (let p = 1; p <= Math.min(n, 10); p++) if (!o1.includes(p)) o1.push(p);
+    let s1 = await findMarks(pdf, o1, w, f, optFor(0, 0));
     if (!s1) { const b = blankStudent(f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); pdf.destroy(); return; }
+    const m1 = s1.page;
+    // one page per student (like Class IX)? then the very next page is a marks page too
+    const nx = m1 < n ? await ocrPage(pdf, m1 + 1, w, f, `${f.name} — পাতা ${m1 + 1}`, optFor(m1, 1)) : null;
+    if (nx) {
+      s1 = await ocrPage(pdf, m1, w, f, `${f.name} — পাতা ${m1}`, optFor(m1 - 1, 1));
+      out.push(s1, nx);
+      const items = [];
+      for (let p = 1; p <= n; p++) if (p !== m1 && p !== m1 + 1) items.push({ pages: [p], opt: optFor(p - 1, 1), must: true });
+      return queueCards(f, pdf, items);
+    }
+    if (n <= 8) {
+      // a single student's card (5–6 pages); a one-page file has name/roll on the same page
+      if (n === 1) s1 = await ocrPage(pdf, m1, w, f, f.name, optFor(0, 1)) || s1;
+      s1.file = f.name; out.push(s1); pdf.destroy(); return;
+    }
     out.push(s1);
-    const m1 = s1.page, o2 = [m1 + 6]; for (let k = 2; k <= 12; k++) if (!o2.includes(m1 + k)) o2.push(m1 + k);
+    const o2 = [m1 + 6]; for (let k = 2; k <= 12; k++) if (!o2.includes(m1 + k)) o2.push(m1 + k);
     const s2 = await findMarks(pdf, o2, w, f);
     if (!s2) { pdf.destroy(); return; }
     out.push(s2);
-    const B = s2.page - m1, pages = [];
-    for (let p = s2.page + B; p <= n; p += B) pages.push(p);
-    if (!pages.length) { pdf.destroy(); return; }
-    const doc = { pdf, left: pages.length };
-    // usually the marks page is exactly B pages later; if not, look at the pages around it
-    pages.forEach(pp => queue.push({ kind: "page", f, doc, pages: [pp, pp + 1, pp - 1, pp + 2, pp - 2] }));
-    total += pages.length; upd();
+    const B = s2.page - m1, items = [];
+    for (let p = m1 - B; p >= 1; p -= B) items.push({ pages: [p, p + 1, p - 1], opt: {} });       // cards before the first one found
+    for (let p = s2.page + B; p <= n; p += B) items.push({ pages: [p, p + 1, p - 1, p + 2, p - 2], opt: {} });
+    return queueCards(f, pdf, items);
   }
   await Promise.all(workers.map(async w => {
     while (true) {
@@ -1043,7 +1155,11 @@ async function run(fileList) {
       running++;
       try {
         if (t.kind === "file") await doFile(t.f, w);
-        else { const st = await findMarks(t.doc.pdf, t.pages, w, t.f); if (st) out.push(st); }
+        else {
+          const st = await findMarks(t.doc.pdf, t.pages, w, t.f, t.opt || {});
+          if (st) out.push(st);
+          else if (t.must) { const b = blankStudent(`${t.f.name} — পাতা ${t.pages[0]}`); b.note = "এই পাতায় নাম্বার পাওয়া যায়নি"; out.push(b); }
+        }
       } catch (e) { const b = blankStudent(t.f.name); b.note = "সমস্যা: " + e.message; out.push(b); }
       if (t.kind === "page" && --t.doc.left === 0) t.doc.pdf.destroy();
       running--; done++; upd();
