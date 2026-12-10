@@ -54,6 +54,9 @@
   #prev td, #prev th { cursor: pointer; border: 1px solid #000; font-size: 15px; }
   #prev td.sel, #prev th.sel { outline: 3px solid #1e6fff; outline-offset: -3px; }
   #prev tr:nth-child(odd) td { background: #ededed; }
+  .rulebox { background: #fff3e0; border: 2px solid #e67e22; border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 15px; }
+  .rulebox input, .rulebox select { font-size: 15px; }
+  .dcell { color: #b00000; font-weight: bold; }
   .rerankBar { position: sticky; bottom: 0; background: #fff; border-top: 2px solid #1f3b7a; padding: 10px 0 4px; margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   #rerank { background: #e67e22; color: #fff; font-weight: bold; }
   .smallbtn { font-size: 14px; padding: 7px 12px; background: #e9eef7; color: #1f3b7a; border: 1px solid #9fb0cc; border-radius: 8px; font-family: inherit; }
@@ -120,6 +123,7 @@
       <span class="man">নীল = আপনি বসিয়েছেন</span>
     </div>
     <p class="small">নাম, রোল বা টোটাল ভুল থাকলে ঘরে ক্লিক করে ঠিক করে দিন — র‍্যাংক নিজে থেকে বদলে যাবে। দুজনের টোটাল সমান হলে পুরনো রোল যার ছোট, সে আগে।</p>
+    <div id="ruleBox" class="rulebox"></div>
     <div id="warn"></div>
     <div id="tableWrap"></div>
     <div class="rerankBar">
@@ -212,6 +216,84 @@ function studentInfo(text) {
   }
   return out;
 }
+// subject rows, top to bottom. Every row has one "%" in the last column; if the reader skipped a row
+// (a gap twice the normal row distance), that row is cut out and read again on its own.
+async function readSubjects(data, canvas, worker) {
+  const lineOf = w => {
+    const cy = (w.bbox.y0 + w.bbox.y1) / 2, cx = (w.bbox.x0 + w.bbox.x1) / 2;
+    return (data.lines || []).find(l => l.bbox.y0 <= cy && cy <= l.bbox.y1 && l.bbox.x0 <= cx && cx <= l.bbox.x1 && l.text.includes("%"));
+  };
+  const pw = (data.words || []).filter(w => w.text.includes("%")).sort((a, b) => a.bbox.y0 - b.bbox.y0);
+  if (pw.length < 2) return [];
+  const rows = pw.slice(0, -1).map(w => ({ y: w.bbox.y0, h: w.bbox.y1 - w.bbox.y0, text: (lineOf(w) || { text: "" }).text }));
+  const diffs = [];
+  for (let i = 1; i < rows.length; i++) diffs.push(rows[i].y - rows[i - 1].y);
+  const sorted = diffs.slice().sort((a, b) => a - b);
+  const pitch = sorted[Math.floor(sorted.length / 2)] || 0;
+  const all = [];
+  for (let i = 0; i < rows.length; i++) {
+    all.push(rows[i]);
+    if (i + 1 < rows.length && pitch > 10) {
+      const k = Math.round((rows[i + 1].y - rows[i].y) / pitch);
+      for (let j = 1; j < k; j++) all.push({ y: rows[i].y + j * pitch, h: rows[i].h, text: null });
+    }
+  }
+  const out = [];
+  for (const r of all) {
+    let text = r.text;
+    if (text == null) {
+      // read the skipped row alone; try a few cut positions, keep the first one that makes sense
+      text = "";
+      await worker.setParameters({ tessedit_pageseg_mode: "7" });
+      for (const off of [0.42, 0.3, 0.55]) {
+        const cut = document.createElement("canvas");
+        cut.width = canvas.width; cut.height = Math.round(pitch);
+        cut.getContext("2d").drawImage(canvas, 0, Math.round(r.y - pitch * off), canvas.width, cut.height, 0, 0, cut.width, cut.height);
+        const t = (await worker.recognize(cut)).data.text.trim();
+        cut.width = cut.height = 0;
+        if (t.includes("%") && rowMakesSense(t)) { text = t; break; }
+      }
+      await worker.setParameters({ tessedit_pageseg_mode: "3" });
+    }
+    const got = text.includes("%") ? parseSubjects([text]) : [];
+    out.push(got[0] || { n: "?", p: null });
+  }
+  return out;
+}
+// a row makes sense when its subject total and % give a round full mark (e.g. 64 and 42.67% -> 150)
+function rowMakesSense(t) {
+  const g = parseSubjects([t])[0];
+  if (!g || !(g.p > 0)) return false;
+  const nums = (t.slice(0, t.lastIndexOf("%")).match(/\d+(\.\d+)?/g) || []).slice(0, -1).map(Number);
+  return nums.slice(-3).some(T => {
+    const F = T * 100 / g.p;
+    return Number.isInteger(T) && F >= 20 && F <= 300 && T <= F && Math.abs(F - Math.round(F / 5) * 5) < 0.6;
+  });
+}
+// each subject row of the marks table ends with its percentage, e.g. "History 27 27 54 36%"
+function parseSubjects(lines) {
+  const out = [];
+  lines.forEach((line, i) => {
+    const pIdx = line.lastIndexOf("%");
+    const toks = line.slice(0, pIdx).trim().split(/[\s\/(),\[\]{}|]+/).filter(Boolean);
+    if (!toks.length) return;
+    let pt = toDigits(toks[toks.length - 1]);
+    if (pt == null) return;
+    if (!pt.includes(".") && pt.length > 3) pt = pt.slice(0, -2) + "." + pt.slice(-2);
+    const pct = parseFloat(pt);
+    if (!(pct >= 0 && pct <= 100)) return;
+    // subject name = the words before the first number; after ":" if there is one (e.g. "1st Language : Bengali")
+    const words = line.slice(0, pIdx).split(/\s+/);
+    const hw = [];
+    for (const w of words) { if (/\d/.test(w) && !/^\d(st|nd|rd|th)$/i.test(w)) break; hw.push(w); }
+    let head = hw.join(" ");
+    if (head.includes(":")) head = head.split(":").pop();
+    let name = head.replace(/[^A-Za-z& ]/g, " ").replace(/\s+/g, " ").trim();
+    if (name.replace(/[^A-Za-z]/g, "").length < 3) name = "Subject " + (out.length + 1);
+    out.push({ n: name, p: pct });
+  });
+  return out;
+}
 function headerInfo(text) {
   const lines = text.split("\n").map(s => s.trim()).filter(Boolean);
   let cls = null, sec = null, roll = null, name = null;
@@ -281,10 +363,9 @@ function blankStudent(label) {
 async function ocrPage(pdf, p, worker, file, label) {
   const canvas = await renderPage(pdf, p);
   const { data } = await worker.recognize(canvas);
-  canvas.width = canvas.height = 0;
   const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
   const pctLines = lines.filter(l => l.includes("%"));
-  if (pctLines.length < 3) return null;   // not the marks page
+  if (pctLines.length < 3) { canvas.width = canvas.height = 0; return null; }   // not the marks page
   const s = blankStudent(label);
   // header: top-left part only (keeps the QR code out)
   const hc = await renderPage(pdf, p, true);
@@ -293,6 +374,8 @@ async function ocrPage(pdf, p, worker, file, label) {
   Object.assign(s, headerInfo(hdr.data.text));
   if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
   const tl = parseTotalLine(pctLines[pctLines.length - 1]);
+  s.subj = await readSubjects(data, canvas, worker);
+  canvas.width = canvas.height = 0;
   if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; s.raw = tl.raw; }
   s.page = p;
   // the page before the marks page has "(Name of the student) : …" and "(Roll no.): …" with no QR code beside them — read those
@@ -423,7 +506,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -452,19 +535,91 @@ function groupsOf(cls) {
 }
 function nextOf(cls) { const i = ROMAN.indexOf(cls); return i >= 0 && i < ROMAN.length - 1 ? ROMAN[i + 1] : (cls ? cls + "+1" : "?"); }
 
+// ---------- D rule (per class): students with D in some subjects get their new roll after everyone who passed ----------
+const RULEKEY = "resultRankTool.rules";
+let rules = {};
+try { rules = JSON.parse(localStorage.getItem(RULEKEY) || "{}") || {}; } catch (e) { rules = {}; }
+function ruleOf(cls) { const r = rules[cls]; return r && r.on ? r : null; }
+function saveRules() { try { localStorage.setItem(RULEKEY, JSON.stringify(rules)); } catch (e) {} }
+// D count of a student under his class's rule; null when the rule is off
+function dInfo(s) {
+  const r = ruleOf(s.cls);
+  if (!r) return null;
+  if (!s.subj || !s.subj.length) return { unknown: true, n: 0, names: [], down: false };
+  const ds = s.subj.filter(x => x.p != null && x.p < r.cut);
+  const miss = s.subj.filter(x => x.p == null).length;
+  return { unknown: false, miss, n: ds.length, names: s.subj.map((x, i) => (x.p != null && x.p < r.cut) ? subjName(s.cls, i, x.n) : null).filter(Boolean), down: ds.length >= r.min };
+}
+function rankCmp(a, b) {
+  const da = dInfo(a), db = dInfo(b);
+  if (da && db) {
+    if (da.down !== db.down) return da.down ? 1 : -1;
+    if (da.down && ruleOf(a.cls).order === "fewer" && da.n !== db.n) return da.n - db.n;
+  }
+  return (b.total - a.total) || (a.roll - b.roll);
+}
+function drawRules() {
+  const cls = activeCls, r = rules[cls] || { on: false, cut: 25, min: 1, order: "total" };
+  if (!cls || cls === "?") { $("ruleBox").innerHTML = ""; return; }
+  $("ruleBox").innerHTML = `<b>র‍্যাংকের শর্ত (D) — Class ${esc(cls)}</b>
+    <label><input type="checkbox" id="rOn" ${r.on ? "checked" : ""}> চালু</label>
+    <span>D মানে শতকরা <input id="rCut" type="number" min="1" max="100" value="${r.cut}" style="width:55px"> এর কম</span>
+    <span><input id="rMin" type="number" min="1" max="15" value="${r.min}" style="width:45px"> বা তার বেশি বিষয়ে D হলে → পাস করা সবার পরে রোল</span>
+    <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে, তারপর টোটাল</option></select></span>
+    <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
+  const upd = () => {
+    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value };
+    saveRules(); draw();
+  };
+  ["rOn", "rCut", "rMin", "rOrd"].forEach(id => $(id).addEventListener("change", upd));
+}
+
+// subject names as read can be rough ("Seography"); match them to the usual subject names
+const SUBJECTS = ["Bengali", "English", "Sanskrit", "Arabic", "Hindi", "Urdu", "Santali", "Nepali", "Mathematics", "Science", "Physical Science", "Life Science",
+  "Environmental Studies", "Geography", "History", "Work Education", "Health & Physical Education", "Physical Education", "Computer", "Art Education"];
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function canon(n) {
+  const x = String(n || "").toLowerCase().replace(/[^a-z& ]/g, "").trim();
+  if (x.length < 3) return null;
+  let best = null, bs = 0;
+  for (const S of SUBJECTS) {
+    const y = S.toLowerCase();
+    const sc = y.includes(x) || x.includes(y) ? 1 : 1 - lev(x, y) / Math.max(x.length, y.length);
+    if (sc > bs) { bs = sc; best = S; }
+  }
+  return bs >= 0.6 ? best : null;
+}
+// name of the i-th subject row for a class: the most common good reading across its students
+const subjNameCache = {};
+function subjName(cls, i, own) {
+  const c = canon(own);
+  if (c) return c;
+  const key = cls + "|" + i;
+  if (!(key in subjNameCache)) subjNameCache[key] = mode(students.filter(s => s.cls === cls && s.subj && s.subj[i]).map(s => canon(s.subj[i].n)).filter(Boolean)) || ("Subject " + (i + 1));
+  return subjNameCache[key];
+}
+function colIds(cls) { return ruleOf(cls) ? [0, 1, 3, 2] : [0, 1, 2]; }
+function dText(s) { const d = dInfo(s); if (!d) return ""; if (d.unknown) return "?"; return d.n ? d.n : ""; }
+
 // ---------- ranking ----------
 // new roll inside each section: higher total first; equal total -> smaller old roll first
 function rankAll() {
   students.forEach(s => s.newRoll = null);
   const g = {};
   for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec) (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
-  for (const k in g) { g[k].sort((a, b) => (b.total - a.total) || (a.roll - b.roll)); g[k].forEach((s, i) => s.newRoll = i + 1); }
+  for (const k in g) { g[k].sort(rankCmp); g[k].forEach((s, i) => s.newRoll = i + 1); }
 }
 function rankedList(list) { return list.filter(s => s.newRoll != null).sort((a, b) => a.newRoll - b.newRoll); }
 function byOldRoll(list) { return list.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
 // top 10 of all sections of a class; equal totals share a rank, and everyone tied at 10th is kept
 function top10(cls) {
-  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null)
+  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down)
     .sort((a, b) => (b.total - a.total) || String(a.sec).localeCompare(String(b.sec)) || (a.roll - b.roll));
   const out = [];
   all.forEach((s, i) => {
@@ -620,9 +775,11 @@ function fx(c, key) {
 }
 
 function draw() {
+  for (const k in subjNameCache) delete subjNameCache[k];
   rankAll();
   drawSaved();
   drawStore();
+  drawRules();
   const cls = activeCls, next = nextOf(cls);
   const groups = groupsOf(cls);
   const mine = students.filter(s => (s.cls || "?") === cls);
@@ -631,13 +788,13 @@ function draw() {
   let h = "";
   for (const { sec, list } of groups) {
     h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} — ${esc(yearOf(cls))} (${list.length} জন)</h3>`;
-    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
+    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th>${ruleOf(cls) ? "<th>D</th>" : ""}<th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
     for (const s of byOldRoll(list)) {
       const idx = students.indexOf(s);
       h += `<tr class="${s.status}">
         <td class="num"><input data-i="${idx}" data-k="sec" value="${esc(s.sec)}" style="width:40px"></td>
         <td class="num"><input data-i="${idx}" data-k="roll" value="${esc(s.roll)}"></td>
-        <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>
+        <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>${(() => { const d = dInfo(s); if (!d) return ""; if (d.unknown) return '<td class="small">PDF আবার দিন</td>'; return `<td class="dcell">${d.n ? d.n + " (" + esc(d.names.join(", ")) + ")" : ""}${d.down ? "<br>⬇ নিচে" : ""}${d.miss ? `<div class="small" style="color:#a60">${d.miss}টা বিষয়ের নাম্বার পড়া যায়নি — দেখে নিন</div>` : ""}</td>`; })()}
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
@@ -676,10 +833,13 @@ function draw() {
   for (const { sec, list } of groups) {
     if (sec === "?") continue;
     const L = byOldRoll(list), R = rankedList(list);
-    const hL = [`Class ${esc(cls)} Roll`, "Name", "Total"], hR = [`Class ${esc(next)} New Roll`, "Name", "Total"];
+    // column ids: 0 roll, 1 name, 2 total, 3 D (only when the D rule is on — placed beside the name)
+    const ids = colIds(cls);
+    const hL = { 0: `Class ${esc(cls)} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${esc(next)} New Roll`, 1: "Name", 2: "Total", 3: "D" };
+    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s) }), valR = s => ({ 0: s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
     p += `<h3>পাতা: Class ${esc(cls)}-${esc(sec)}</h3><div class="two">
-      <div><table><tr>${hL.map((t, c) => cell("th", `${sec}|L|h|${c}`, `${sec}|L|${c}`, t, true, false)).join("")}</tr>${L.map(s => `<tr>${[s.roll, s.name, s.total].map((v, c) => cell("td", `${sec}|L|${s.roll}|${c}`, `${sec}|L|${c}`, esc(v), false, c === 1)).join("")}</tr>`).join("")}</table></div>
-      <div><table class="newt"><tr>${hR.map((t, c) => cell("th", `${sec}|R|h|${c}`, `${sec}|R|${c}`, t, true, false)).join("")}</tr>${R.map(s => `<tr>${[s.newRoll, s.name, s.total].map((v, c) => cell("td", `${sec}|R|${s.roll}|${c}`, `${sec}|R|${c}`, esc(v), false, c === 1)).join("")}</tr>`).join("")}</table></div></div>`;
+      <div><table><tr>${ids.map(c => cell("th", `${sec}|L|h|${c}`, `${sec}|L|${c}`, hL[c], true, false)).join("")}</tr>${L.map(s => `<tr>${ids.map(c => cell("td", `${sec}|L|${s.roll}|${c}`, `${sec}|L|${c}`, esc(valL(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div>
+      <div><table class="newt"><tr>${ids.map(c => cell("th", `${sec}|R|h|${c}`, `${sec}|R|${c}`, hR[c], true, false)).join("")}</tr>${R.map(s => `<tr>${ids.map(c => cell("td", `${sec}|R|${s.roll}|${c}`, `${sec}|R|${c}`, esc(valR(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div></div>`;
   }
   const realSecs = groups.filter(g => g.sec !== "?");
   if (realSecs.length >= 2) {
@@ -759,27 +919,35 @@ async function downloadExcel() {
   const HEAD_OLD = "FFBDD7EE", HEAD_NEW = "FFC6E0B4";
   for (const { sec, list } of groups) {
     const ws = wb.addWorksheet(`Class ${cls}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
-    ws.columns = [{ width: 12 }, { width: 30 }, { width: 9 }, { width: 3 }, { width: 14 }, { width: 30 }, { width: 9 }];
-    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, 7);
-    const hdr = [`Class ${cls} Roll`, "Name", "Total", "", `Class ${next} New Roll`, "Name", "Total"];
-    hdr.forEach((t, i) => { if (i === 3) return; const c = ws.getCell(3, i + 1); c.value = t; styleCell(c, { bold: true, fill: i < 3 ? HEAD_OLD : HEAD_NEW }); c.alignment.wrapText = true; fx(c, i < 3 ? `${sec}|L|h|${i}` : `${sec}|R|h|${i - 4}`); });
+    const ids = colIds(cls), k = ids.length, R0 = k + 2;   // left block columns 1..k, a gap, right block from column R0
+    const W = { 0: 12, 1: 30, 2: 9, 3: 6 }, WR = { 0: 14, 1: 30, 2: 9, 3: 6 };
+    ws.columns = ids.map(c => ({ width: W[c] })).concat([{ width: 3 }], ids.map(c => ({ width: WR[c] })));
+    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, 2 * k + 1);
+    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 2: "Total", 3: "D" };
+    ids.forEach((id, j) => {
+      const c1 = ws.getCell(3, j + 1); c1.value = hL[id]; styleCell(c1, { bold: true, fill: HEAD_OLD }); c1.alignment.wrapText = true; fx(c1, `${sec}|L|h|${id}`);
+      const c2 = ws.getCell(3, R0 + j); c2.value = hR[id]; styleCell(c2, { bold: true, fill: HEAD_NEW }); c2.alignment.wrapText = true; fx(c2, `${sec}|R|h|${id}`);
+    });
     ws.getRow(3).height = 32;
     const L = byOldRoll(list), R = rankedList(list), n = Math.max(L.length, R.length);
+    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
-      if (a) {
-        [a.roll, a.name, a.total].forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v ?? ""; styleCell(c, { bold: j !== 1, size: 13, align: j === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); fx(c, `${sec}|L|${a.roll}|${j}`); });
-      }
-      if (b) {
-        [b.newRoll, b.name, b.total].forEach((v, j) => { const c = ws.getCell(r, j + 5); c.value = v ?? ""; styleCell(c, { bold: j !== 1, size: 13, align: j === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); fx(c, `${sec}|R|${b.roll}|${j}`); });
-      }
+      if (a) ids.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
+      if (b) ids.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
       ws.getRow(r).height = 21;
     }
-    outline(ws, 3, 1, 3 + L.length, 3);
-    outline(ws, 3, 5, 3 + R.length, 7);
+    outline(ws, 3, 1, 3 + L.length, k);
+    outline(ws, 3, R0, 3 + R.length, R0 + k - 1);
+    const rl = ruleOf(cls);
+    if (rl) {
+      const nr = 5 + n;
+      ws.getCell(nr, 1).value = `D = below ${rl.cut}% in a subject. ${rl.min} or more D: new roll after all students who passed.`;
+      ws.getCell(nr, 1).font = { italic: true, size: 11 };
+    }
     const notR = list.filter(s => s.newRoll == null);
     if (notR.length) {
-      let r = 5 + n;
+      let r = 6 + n + (rl ? 1 : 0);
       ws.getCell(r, 1).value = "Not ranked (total or roll missing):"; ws.getCell(r, 1).font = { bold: true, color: { argb: "FFC00000" } };
       notR.forEach(s => { r++; ws.getCell(r, 1).value = s.roll ?? ""; ws.getCell(r, 2).value = s.name; ws.getCell(r, 3).value = s.total ?? ""; ws.getCell(r, 6).value = s.file; });
     }
