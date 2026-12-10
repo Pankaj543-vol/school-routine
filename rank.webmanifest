@@ -1,0 +1,16 @@
+{
+ "id": "./rank.html",
+ "name": "Result Rank Tool",
+ "short_name": "Rank Tool",
+ "start_url": "./rank.html",
+ "scope": "./rank.html",
+ "display": "standalone",
+ "background_color": "#f3f5f9",
+ "theme_color": "#1f3b7a",
+ "lang": "bn",
+ "icons": [
+  {"src": "rank-192.png", "sizes": "192x192", "type": "image/png"},
+  {"src": "rank-512.png", "sizes": "512x512", "type": "image/png"},
+  {"src": "rank-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+ ]
+}

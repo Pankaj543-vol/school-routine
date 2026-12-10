@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Result Rank Tool</title>
+<link rel="manifest" href="rank.webmanifest"><meta name="theme-color" content="#1f3b7a"><link rel="apple-touch-icon" href="rank-192.png"><link rel="icon" href="rank-192.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -12,6 +13,8 @@
   header { background: #1f3b7a; color: #fff; padding: 14px 20px; }
   header h1 { margin: 0; font-size: 22px; }
   header p { margin: 4px 0 0; font-size: 14px; opacity: .9; }
+  .instbtn { float: right; background: #ffcd3c; color: #1f3b7a; font-weight: bold; font-size: 15px; padding: 8px 14px; margin-left: 10px; }
+  #instHelp { display: none; background: #fff8dc; color: #111; border-radius: 8px; padding: 10px 14px; margin-top: 10px; font-size: 15px; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
   .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
@@ -51,8 +54,12 @@
 </head>
 <body>
 <header>
+  <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
   <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল</h1>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
+  <div id="instHelp"><b>এভাবে বসান:</b><br>
+    কম্পিউটারে: Chrome-এর ওপরে ডানদিকে <b>⋮</b> → <b>Cast, save and share</b> → <b>Install page as app…</b> → <b>Install</b><br>
+    মোবাইলে: Chrome-এর <b>⋮</b> → <b>Add to Home screen</b> → <b>Install</b></div>
 </header>
 <main>
   <div class="card">
@@ -565,6 +572,21 @@ const drop = $("drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files); });
+
+// ---------- install as app ----------
+(function () {
+  const btn = $("instBtn");
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  let dp = null;
+  if (standalone) return;
+  btn.style.display = "inline-block";
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); dp = e; });
+  btn.addEventListener("click", () => {
+    if (dp) { dp.prompt(); dp.userChoice.then(() => { dp = null; }); }
+    else { const h = $("instHelp"); h.style.display = h.style.display === "block" ? "none" : "block"; }
+  });
+  window.addEventListener("appinstalled", () => { btn.style.display = "none"; $("instHelp").style.display = "none"; });
+})();
 
 load();
 if (!activeCls && students.length) activeCls = students[0].cls || "?";
