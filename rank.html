@@ -1359,7 +1359,17 @@ async function tReadAll() {
   }
   $("tRead").innerHTML = parts.join(" &nbsp;•&nbsp; ") || "এখনো কোনো চৌকো আঁকা হয়নি।";
 }
-$("teachBtn").addEventListener("click", () => { $("teach").hidden = false; tState.boxes = {}; tState.field = "name"; tFieldsUI(); $("tRead").textContent = ""; });
+$("teachBtn").addEventListener("click", () => {
+  $("teach").hidden = false;
+  // a taught card is chosen above: open it for changes (e.g. add the subject column box); else start fresh
+  const cur = $("tplSel").value !== "" ? templates[+$("tplSel").value] : null;
+  tState.boxes = cur ? JSON.parse(JSON.stringify(cur.boxes)) : {};
+  if (cur) { $("tName").value = cur.name; $("tPer").value = cur.P; }
+  const next = TFIELDS.find(f => !tState.boxes[f.k]);
+  tState.field = next ? next.k : "name";
+  tFieldsUI(); tDrawBoxes(); $("tRead").textContent = cur ? `"${cur.name}" খোলা হলো — যে ঘর বাকি (✔ নেই) সেটা টানুন, তারপর সেভ করুন।` : "";
+  if (tState.pdf) tReadAll();
+});
 $("tClose").addEventListener("click", () => { $("teach").hidden = true; });
 $("tFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
