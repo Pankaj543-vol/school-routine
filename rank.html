@@ -682,7 +682,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, fixed: s.fixed, totText: s.totText, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, altName: s.altName, subj: s.subj, promo: s.promo, fixed: s.fixed, totText: s.totText, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -748,13 +748,15 @@ function drawRules() {
     <label><input type="checkbox" id="rOn" ${r.on ? "checked" : ""}> চালু</label>
     <span>D মানে শতকরা <input id="rCut" type="number" min="1" max="100" value="${r.cut}" style="width:55px"> এর কম</span>
     <span><input id="rMin" type="number" min="1" max="15" value="${r.min}" style="width:45px"> বা তার বেশি বিষয়ে D হলে → পাস করা সবার পরে রোল</span>
+    <label><input type="checkbox" id="rShow" ${r.showD ? "checked" : ""}> Excel-এ D কলাম দেখাবে</label>
+    <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>
     <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে, তারপর টোটাল</option></select></span>
     <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
   const upd = () => {
-    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value };
+    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked };
     saveRules(); draw();
   };
-  ["rOn", "rCut", "rMin", "rOrd"].forEach(id => $(id).addEventListener("change", upd));
+  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow"].forEach(id => $(id).addEventListener("change", upd));
 }
 
 // subject names as read can be rough ("Seography"); match them to the usual subject names
@@ -787,7 +789,17 @@ function subjName(cls, i, own) {
   if (!(key in subjNameCache)) subjNameCache[key] = mode(students.filter(s => s.cls === cls && s.subj && s.subj[i]).map(s => canon(s.subj[i].n)).filter(Boolean)) || ("Subject " + (i + 1));
   return subjNameCache[key];
 }
-function colIds(cls) { return ruleOf(cls) ? [0, 1, 3, 2] : [0, 1, 2]; }
+// promotion: "yes" (goes up), "no" (not promoted / failed), "left" (left the school)
+const PROMO = { yes: "উঠবে", no: "উঠবে না", left: "স্কুল ছেড়েছে" };
+const PROMO_EN = { no: "Not Promoted", left: "Left School" };
+function promoOf(s) {
+  if (s.promo) return s.promo;
+  const r = ruleOf(s.cls), d = dInfo(s);
+  if (r && r.failMin > 0 && d && !d.unknown && d.n >= r.failMin) return "no";
+  return "yes";
+}
+// the D column goes into the Excel only if asked (the rule still sets the rolls either way)
+function colIds(cls) { const r = ruleOf(cls); return r && r.showD ? [0, 1, 3, 2] : [0, 1, 2]; }
 function dText(s) { const d = dInfo(s); if (!d) return ""; if (d.unknown) return "?"; return d.n ? d.n : ""; }
 
 // ---------- ranking ----------
@@ -795,14 +807,14 @@ function dText(s) { const d = dInfo(s); if (!d) return ""; if (d.unknown) return
 function rankAll() {
   students.forEach(s => s.newRoll = null);
   const g = {};
-  for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec) (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
+  for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec && promoOf(s) === "yes") (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
   for (const k in g) { g[k].sort(rankCmp); g[k].forEach((s, i) => s.newRoll = i + 1); }
 }
 function rankedList(list) { return list.filter(s => s.newRoll != null).sort((a, b) => a.newRoll - b.newRoll); }
 function byOldRoll(list) { return list.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
 // top 10 of all sections of a class; equal totals share a rank, and everyone tied at 10th is kept
 function top10(cls) {
-  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down)
+  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down && promoOf(s) === "yes")
     .sort((a, b) => (b.total - a.total) || String(a.sec).localeCompare(String(b.sec)) || (a.roll - b.roll));
   const out = [], ranks = [];
   all.forEach((s, i) => {
@@ -971,7 +983,7 @@ function draw() {
   let h = "";
   for (const { sec, list } of groups) {
     h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} — ${esc(yearOf(cls))} (${list.length} জন)</h3>`;
-    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th>${ruleOf(cls) ? "<th>D</th>" : ""}<th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
+    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th>${ruleOf(cls) ? "<th>D</th>" : ""}<th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>উঠবে?</th><th>অবস্থা</th></tr>`;
     for (const s of byOldRoll(list)) {
       const idx = students.indexOf(s);
       h += `<tr class="${s.status}">
@@ -981,12 +993,13 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${promoOf(s) !== "yes" ? ";background:#ffd9d9;font-weight:bold" : ""}">${["yes", "no", "left"].map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
   }
   $("tableWrap").innerHTML = h;
-  $("tableWrap").querySelectorAll("input").forEach(inp => inp.addEventListener("change", onEdit));
+  $("tableWrap").querySelectorAll("input, select[data-k]").forEach(inp => inp.addEventListener("change", onEdit));
 
   // warnings, section by section
   const w = [`Class ${cls} → নতুন ক্লাস ${next}   (ক্লাস ভুল হলে ওপরের Class ঘরে বেছে দিন)`];
@@ -1003,7 +1016,9 @@ function draw() {
     }
   }
   if (groups.some(g => g.sec === "?")) w.push("কয়েকজনের সেকশন পড়া যায়নি — Section ঘরে A / B বসিয়ে দিন।");
-  const nr = mine.filter(s => s.newRoll == null).length;
+  const nr = mine.filter(s => s.newRoll == null && promoOf(s) === "yes").length;
+  const nNo = mine.filter(s => promoOf(s) === "no").length, nLeft = mine.filter(s => promoOf(s) === "left").length;
+  if (nNo || nLeft) w.push(`নতুন রোল পাবে না: উঠবে না ${nNo} জন, স্কুল ছেড়েছে ${nLeft} জন।`);
   if (nr) w.push(nr + " জনের টোটাল, রোল বা সেকশন নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
   $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("");
 
@@ -1019,9 +1034,11 @@ function draw() {
     // column ids: 0 roll, 1 name, 2 total, 3 D (only when the D rule is on — placed beside the name)
     const ids = colIds(cls);
     const hL = { 0: `Class ${esc(cls)} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${esc(next)} New Roll`, 1: "Name", 2: "Total", 3: "D" };
-    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s) }), valR = s => ({ 0: s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
+    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
+    hL[5] = "Remark";
+    const idsL = list.some(s => promoOf(s) !== "yes") ? ids.concat([5]) : ids;
     p += `<h3>পাতা: Class ${esc(cls)}-${esc(sec)}</h3><div class="two">
-      <div><table><tr>${ids.map(c => cell("th", `${sec}|L|h|${c}`, `${sec}|L|${c}`, hL[c], true, false)).join("")}</tr>${L.map(s => `<tr>${ids.map(c => cell("td", `${sec}|L|${s.roll}|${c}`, `${sec}|L|${c}`, esc(valL(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div>
+      <div><table><tr>${idsL.map(c => cell("th", `${sec}|L|h|${c}`, `${sec}|L|${c}`, hL[c], true, false)).join("")}</tr>${L.map(s => `<tr>${idsL.map(c => cell("td", `${sec}|L|${s.roll}|${c}`, `${sec}|L|${c}`, esc(valL(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div>
       <div><table class="newt"><tr>${ids.map(c => cell("th", `${sec}|R|h|${c}`, `${sec}|R|${c}`, hR[c], true, false)).join("")}</tr>${R.map(s => `<tr>${ids.map(c => cell("td", `${sec}|R|${s.roll}|${c}`, `${sec}|R|${c}`, esc(valR(s)[c]), false, c === 1)).join("")}</tr>`).join("")}</table></div></div>`;
   }
   const realSecs = groups.filter(g => g.sec !== "?");
@@ -1041,6 +1058,7 @@ function draw() {
 
 function onEdit(e) {
   const s = students[+e.target.dataset.i], k = e.target.dataset.k, v = e.target.value.trim();
+  if (k === "promo") { s.promo = v; save(); draw(); return; }
   if (k === "name") s.name = v.toUpperCase();
   else if (k === "sec") s.sec = v.toUpperCase().slice(0, 2) || null;
   else { const n = parseInt(v, 10); s[k] = isNaN(n) ? null : n; }
@@ -1102,35 +1120,41 @@ async function downloadExcel() {
   const HEAD_OLD = "FFBDD7EE", HEAD_NEW = "FFC6E0B4";
   for (const { sec, list } of groups) {
     const ws = wb.addWorksheet(`Class ${cls}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
-    const ids = colIds(cls), k = ids.length, R0 = k + 2;   // left block columns 1..k, a gap, right block from column R0
-    const W = { 0: 12, 1: 30, 2: 9, 3: 6 }, WR = { 0: 14, 1: 30, 2: 9, 3: 6 };
-    ws.columns = ids.map(c => ({ width: W[c] })).concat([{ width: 3 }], ids.map(c => ({ width: WR[c] })));
-    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, 2 * k + 1);
-    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 2: "Total", 3: "D" };
-    ids.forEach((id, j) => {
-      const c1 = ws.getCell(3, j + 1); c1.value = hL[id]; styleCell(c1, { bold: true, fill: HEAD_OLD }); c1.alignment.wrapText = true; fx(c1, `${sec}|L|h|${id}`);
-      const c2 = ws.getCell(3, R0 + j); c2.value = hR[id]; styleCell(c2, { bold: true, fill: HEAD_NEW }); c2.alignment.wrapText = true; fx(c2, `${sec}|R|h|${id}`);
-    });
+    const ids = colIds(cls), k = ids.length;
+    const idsL = list.some(s => promoOf(s) !== "yes") ? ids.concat([5]) : ids, kL = idsL.length, R0 = kL + 2;   // left block, a gap, right block from column R0
+    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 14, 1: 30, 2: 9, 3: 6 };
+    ws.columns = idsL.map(c => ({ width: W[c] })).concat([{ width: 3 }], ids.map(c => ({ width: WR[c] })));
+    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, kL + 1 + k);
+    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 2: "Total", 3: "D" };
+    idsL.forEach((id, j) => { const c1 = ws.getCell(3, j + 1); c1.value = hL[id]; styleCell(c1, { bold: true, fill: HEAD_OLD }); c1.alignment.wrapText = true; fx(c1, `${sec}|L|h|${id}`); });
+    ids.forEach((id, j) => { const c2 = ws.getCell(3, R0 + j); c2.value = hR[id]; styleCell(c2, { bold: true, fill: HEAD_NEW }); c2.alignment.wrapText = true; fx(c2, `${sec}|R|h|${id}`); });
     ws.getRow(3).height = 32;
     const L = byOldRoll(list), R = rankedList(list), n = Math.max(L.length, R.length);
-    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s) });
+    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" });
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
-      if (a) ids.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
+      if (a) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || id === 5) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
       if (b) ids.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
       ws.getRow(r).height = 21;
     }
-    outline(ws, 3, 1, 3 + L.length, k);
+    outline(ws, 3, 1, 3 + L.length, kL);
     outline(ws, 3, R0, 3 + R.length, R0 + k - 1);
     const rl = ruleOf(cls);
-    if (rl) {
+    if (rl && rl.showD) {
       const nr = 5 + n;
       ws.getCell(nr, 1).value = `D = below ${rl.cut}% in a subject. ${rl.min} or more D: new roll after all students who passed.`;
       ws.getCell(nr, 1).font = { italic: true, size: 11 };
     }
-    const notR = list.filter(s => s.newRoll == null);
+    const notR = list.filter(s => s.newRoll == null && promoOf(s) === "yes");
+    let r = 6 + n + (rl && rl.showD ? 1 : 0);
+    for (const [kind, head] of [["no", `Not Promoted (will remain in Class ${cls})`], ["left", "Left School"]]) {
+      const lst = byOldRoll(list.filter(s => promoOf(s) === kind));
+      if (!lst.length) continue;
+      ws.getCell(r, 1).value = head + ":"; ws.getCell(r, 1).font = { bold: true, size: 12, color: { argb: "FFC00000" } };
+      lst.forEach(s => { r++; [s.roll ?? "", s.name, s.total ?? ""].forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v; styleCell(c, { align: j === 1 ? "left" : "center" }); }); });
+      r += 2;
+    }
     if (notR.length) {
-      let r = 6 + n + (rl ? 1 : 0);
       ws.getCell(r, 1).value = "Not ranked (total or roll missing):"; ws.getCell(r, 1).font = { bold: true, color: { argb: "FFC00000" } };
       notR.forEach(s => { r++; ws.getCell(r, 1).value = s.roll ?? ""; ws.getCell(r, 2).value = s.name; ws.getCell(r, 3).value = s.total ?? ""; ws.getCell(r, 6).value = s.file; });
     }
