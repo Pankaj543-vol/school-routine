@@ -208,6 +208,8 @@ async function renderPage(pdf, pno, header) {
   return canvas;
 }
 
+function yearFrom(t) { const m = String(t || "").match(/(?:^|[^0-9])(20[2-9][0-9])(?![0-9])/); return m ? m[1] : null; }
+function yearOf(cls) { return mode(students.filter(s => (s.cls || "?") === cls && s.year).map(s => s.year)) || String(new Date().getFullYear()); }
 function blankStudent(label) {
   return { file: label, name: "", roll: null, cls: null, sec: null, total: null, full: null, pct: null, ints: [], raw: "", status: "bad", note: "" };
 }
@@ -229,6 +231,8 @@ async function ocrPage(pdf, p, worker, file, label) {
   const tl = parseTotalLine(pctLines[pctLines.length - 1]);
   if (tl) { s.pct = tl.pct; s.pctDec = tl.pctDec; s.ints = tl.ints; s.raw = tl.raw; }
   s.page = p;
+  // result year: from the file name (…_2026.pdf), else from the page itself
+  s.year = yearFrom(file.name) || yearFrom(hdr.data.text) || yearFrom(data.text);
   // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
   const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
   if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
@@ -329,7 +333,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, year: s.year, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -338,6 +342,7 @@ function load() {
     const d = JSON.parse(localStorage.getItem(STORE) || "null");
     if (d && Array.isArray(d.students)) {
       students = d.students; activeCls = d.activeCls || "";
+      students.forEach(s => { if (!s.year) s.year = yearFrom(s.file); });
       // results saved by an older version: work the totals out again with the newer checks
       const old = students.filter(s => s.pctDec == null && s.raw);
       if (old.length) {
@@ -404,13 +409,13 @@ function fmtDate(d) { return d ? d.split("-").reverse().join("-") : ""; }
 function drawStore() {
   const extra = [...new Set(students.map(s => s.cls || "?"))].filter(c => !ROMAN.slice(4).includes(c));
   const rows = ROMAN.slice(4).concat(extra);    // V … XII, then anything else that was saved
-  let h = '<table><tr><th>Class</th><th>Section</th><th>ছাত্র</th><th>শেষ কবে</th><th></th></tr>';
+  let h = '<table><tr><th>Class</th><th>সাল</th><th>Section</th><th>ছাত্র</th><th>শেষ কবে</th><th></th></tr>';
   for (const c of rows) {
     const list = students.filter(s => (s.cls || "?") === c);
-    if (!list.length) { h += `<tr class="empty"><td><b>${esc(c)}</b></td><td>—</td><td>—</td><td>—</td><td>এখনো করা হয়নি</td></tr>`; continue; }
+    if (!list.length) { h += `<tr class="empty"><td><b>${esc(c)}</b></td><td>—</td><td>—</td><td>—</td><td>—</td><td>এখনো করা হয়নি</td></tr>`; continue; }
     const secs = [...new Set(list.map(s => s.sec || "?"))].sort();
     const last = list.map(s => s.savedAt || "").sort().pop();
-    h += `<tr${c === activeCls ? ' style="background:#eef3ff"' : ""}><td><b>${esc(c)}</b></td><td>${esc(secs.join(", "))}</td><td>${list.length}</td><td>${esc(fmtDate(last))}</td>
+    h += `<tr${c === activeCls ? ' style="background:#eef3ff"' : ""}><td><b>${esc(c)}</b></td><td><b>${esc([...new Set(list.map(s => s.year).filter(Boolean))].sort().join(", ") || "—")}</b></td><td>${esc(secs.join(", "))}</td><td>${list.length}</td><td>${esc(fmtDate(last))}</td>
       <td class="acts"><button class="bx" data-x="${esc(c)}">Excel নামান</button><button class="bv" data-v="${esc(c)}">দেখুন</button><button class="bd" data-d="${esc(c)}">মুছুন</button></td></tr>`;
   }
   h += "</table>";
@@ -466,7 +471,7 @@ function draw() {
 
   let h = "";
   for (const { sec, list } of groups) {
-    h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} (${list.length} জন)</h3>`;
+    h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} — ${esc(yearOf(cls))} (${list.length} জন)</h3>`;
     h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th><th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>অবস্থা</th></tr>`;
     for (const s of byOldRoll(list)) {
       const idx = students.indexOf(s);
@@ -582,7 +587,7 @@ function pageSetup(ws) {
 }
 async function downloadExcel() {
   rankAll();
-  const cls = activeCls, next = nextOf(cls), year = new Date().getFullYear();
+  const cls = activeCls, next = nextOf(cls), year = yearOf(cls);
   const groups = groupsOf(cls).filter(g => g.sec !== "?");
   const wb = new ExcelJS.Workbook();
   const HEAD_OLD = "FFBDD7EE", HEAD_NEW = "FFC6E0B4";
@@ -716,15 +721,20 @@ async function run(fileList) {
   const bc = $("clsSel").value || mode(out.map(s => s.cls).filter(c => ROMAN.includes(c))) || activeCls || "?";
   out.forEach(s => { s.cls = bc; if (s.sec && !/^[A-Z]{1,2}$/.test(s.sec)) s.sec = null; if (!s.sec) { s.status = "bad"; s.note = (s.note ? s.note + "; " : "") + "সেকশন পড়া যায়নি"; } });
   // the new PDFs replace any saved result of the same class + section
+  // year of this batch (e.g. 2026); a newer (or any other) year's results replace the old ones of this class automatically
+  const by = mode(out.map(s => s.year).filter(Boolean)) || String(new Date().getFullYear());
+  out.forEach(s => s.year = by);
   const newKeys = new Set(out.filter(s => s.sec).map(keyOf));
-  students = students.filter(s => !newKeys.has(keyOf(s)) && !(s.cls === bc && !s.sec)).concat(out);
+  const oldYear = students.filter(s => s.cls === bc && s.year && s.year !== by);
+  students = students.filter(s => !newKeys.has(keyOf(s)) && !(s.cls === bc && !s.sec) && !oldYear.includes(s)).concat(out);
   const today = new Date().toISOString().slice(0, 10);
   out.forEach(s => s.savedAt = today);
   lastBatch = out;
   activeCls = bc;
   save();
   draw();
-  $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।";
+  $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।" +
+    (oldYear.length ? ` Class ${bc}-এর আগের সালের (${[...new Set(oldYear.map(s => s.year))].join(", ")}) ফল মুছে নতুন ${by}-এর ফল বসানো হলো।` : "");
   busy = false;
 }
 $("files").addEventListener("change", e => { run(e.target.files); e.target.value = ""; });
