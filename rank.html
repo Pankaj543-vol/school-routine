@@ -804,10 +804,10 @@ function byOldRoll(list) { return list.slice().sort((a, b) => (a.roll ?? 1e9) - 
 function top10(cls) {
   const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down)
     .sort((a, b) => (b.total - a.total) || String(a.sec).localeCompare(String(b.sec)) || (a.roll - b.roll));
-  const out = [];
+  const out = [], ranks = [];
   all.forEach((s, i) => {
-    const rk = (i > 0 && all[i - 1].total === s.total) ? out[i - 1].rank : i + 1;
-    if (rk <= 10) out.push({ rank: rk, s });
+    ranks[i] = (i > 0 && all[i - 1].total === s.total) ? ranks[i - 1] : i + 1;
+    if (ranks[i] <= 10) out.push({ rank: ranks[i], s });
   });
   return out;
 }
