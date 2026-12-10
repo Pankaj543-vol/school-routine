@@ -49,6 +49,11 @@
   .chip.on { background: #1f3b7a; } .chip.on a { color: #fff; font-weight: bold; }
   .chip a { color: #1f3b7a; text-decoration: none; }
   .del { font-size: 12px; padding: 2px 8px; background: #c0392b; color: #fff; border-radius: 10px; margin-left: 4px; }
+  .smallbtn { font-size: 14px; padding: 7px 12px; background: #e9eef7; color: #1f3b7a; border: 1px solid #9fb0cc; border-radius: 8px; font-family: inherit; }
+  #store table td, #store table th { padding: 6px 8px; }
+  #store .acts button { font-size: 14px; padding: 5px 10px; margin: 2px; border-radius: 6px; }
+  .bx { background: #157a3c; color: #fff; } .bv { background: #1f3b7a; color: #fff; } .bd { background: #c0392b; color: #fff; }
+  .empty td { color: #889; }
   .newt th { background: #dcefd0; } .topt th { background: #ffe699; }
 </style>
 </head>
@@ -62,6 +67,15 @@
     মোবাইলে: Chrome-এর <b>⋮</b> → <b>Add to Home screen</b> → <b>Install</b></div>
 </header>
 <main>
+  <div class="card" id="storeCard">
+    <h2>জমা থাকা রেজাল্ট (Class V – XII)</h2>
+    <div id="store"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="bkBtn" class="smallbtn">সব রেজাল্টের ব্যাকআপ নিন</button>
+      <label class="smallbtn" style="cursor:pointer">ব্যাকআপ ফেরত আনুন<input id="bkIn" type="file" accept=".json,application/json" hidden></label>
+      <span class="small">ফল জমা থাকে এই কম্পিউটারের Chrome-এ। Chrome-এর History/ডেটা মুছলে ফলও মুছে যায় — তাই মাঝে মাঝে ব্যাকআপ নিয়ে পেন ড্রাইভ বা Google Drive-এ রাখুন।</span>
+    </div>
+  </div>
   <div class="card">
     <h2>১. এক ক্লাসের সব PDF বেছে দিন (এক সেকশন বা দুই সেকশন একসঙ্গে)</h2>
     <div id="saved" class="savedbox"></div>
@@ -315,7 +329,7 @@ let activeCls = "";
 let lastBatch = [];
 function save() {
   try {
-    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
+    const keep = students.map(s => ({ file: s.file, name: s.name, roll: s.roll, cls: s.cls, sec: s.sec, total: s.total, full: s.full, pct: s.pct, pctDec: s.pctDec, savedAt: s.savedAt, status: s.status, note: s.note, raw: s.raw, ints: s.ints || [] }));
     localStorage.setItem(STORE, JSON.stringify({ activeCls, students: keep }));
   } catch (e) { /* storage not available — works for this session only */ }
 }
@@ -386,9 +400,65 @@ function drawSaved() {
   }));
 }
 
+function fmtDate(d) { return d ? d.split("-").reverse().join("-") : ""; }
+function drawStore() {
+  const extra = [...new Set(students.map(s => s.cls || "?"))].filter(c => !ROMAN.slice(4).includes(c));
+  const rows = ROMAN.slice(4).concat(extra);    // V … XII, then anything else that was saved
+  let h = '<table><tr><th>Class</th><th>Section</th><th>ছাত্র</th><th>শেষ কবে</th><th></th></tr>';
+  for (const c of rows) {
+    const list = students.filter(s => (s.cls || "?") === c);
+    if (!list.length) { h += `<tr class="empty"><td><b>${esc(c)}</b></td><td>—</td><td>—</td><td>—</td><td>এখনো করা হয়নি</td></tr>`; continue; }
+    const secs = [...new Set(list.map(s => s.sec || "?"))].sort();
+    const last = list.map(s => s.savedAt || "").sort().pop();
+    h += `<tr${c === activeCls ? ' style="background:#eef3ff"' : ""}><td><b>${esc(c)}</b></td><td>${esc(secs.join(", "))}</td><td>${list.length}</td><td>${esc(fmtDate(last))}</td>
+      <td class="acts"><button class="bx" data-x="${esc(c)}">Excel নামান</button><button class="bv" data-v="${esc(c)}">দেখুন</button><button class="bd" data-d="${esc(c)}">মুছুন</button></td></tr>`;
+  }
+  h += "</table>";
+  $("store").innerHTML = h;
+  $("store").querySelectorAll("[data-x]").forEach(b => b.addEventListener("click", () => {
+    activeCls = b.dataset.x; save(); draw();
+    downloadExcel().catch(e => alert("Excel বানাতে সমস্যা: " + e.message));
+  }));
+  $("store").querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => {
+    activeCls = b.dataset.v; save(); draw(); $("tableWrap").scrollIntoView({ behavior: "smooth" });
+  }));
+  $("store").querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", () => {
+    const c = b.dataset.d;
+    if (!confirm(`Class ${c}-এর সব সেকশনের ফল মুছে দেবেন?\n(শুধু একটা সেকশন মুছতে চাইলে নিচের "জমা আছে" অংশে সেই সেকশনের মুছুন টিপুন)`)) return;
+    students = students.filter(s => (s.cls || "?") !== c);
+    if (activeCls === c) activeCls = students.length ? (students[0].cls || "?") : "";
+    save(); draw();
+  }));
+}
+function backup() {
+  const data = { app: "resultRankTool", version: 1, made: new Date().toISOString(), school: $("school").value || "", students: JSON.parse(localStorage.getItem(STORE) || "{}").students || students };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Result Rank Backup ${fmtDate(new Date().toISOString().slice(0, 10))}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function restore(file) {
+  let d;
+  try { d = JSON.parse(await file.text()); } catch (e) { alert("এই ফাইলটা পড়া গেল না।"); return; }
+  if (!d || d.app !== "resultRankTool" || !Array.isArray(d.students)) { alert("এটা Result Rank Tool-এর ব্যাকআপ ফাইল নয়।"); return; }
+  const keys = [...new Set(d.students.map(keyOf))];
+  if (!confirm(`ব্যাকআপে আছে: ${keys.map(k => "Class " + k).join(", ")}\nএগুলো ফেরত আনবেন? (এই ক্লাস-সেকশনগুলোর এখনকার ফল ব্যাকআপের ফল দিয়ে বদলে যাবে, অন্যগুলো যেমন আছে থাকবে)`)) return;
+  const ks = new Set(keys);
+  students = students.filter(s => !ks.has(keyOf(s))).concat(d.students);
+  if (d.school && !$("school").value) { $("school").value = d.school; try { localStorage.setItem("resultRankTool.school", d.school); } catch (e) {} }
+  if (!activeCls || !students.some(s => s.cls === activeCls)) activeCls = d.students[0].cls || "?";
+  save(); draw();
+  alert("ব্যাকআপ ফেরত আনা হয়েছে।");
+}
+$("bkBtn").addEventListener("click", () => { save(); backup(); });
+$("bkIn").addEventListener("change", e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ""; });
+
 function draw() {
   rankAll();
   drawSaved();
+  drawStore();
   const cls = activeCls, next = nextOf(cls);
   const groups = groupsOf(cls);
   const mine = students.filter(s => (s.cls || "?") === cls);
@@ -461,6 +531,7 @@ function onEdit(e) {
   else if (k === "sec") s.sec = v.toUpperCase().slice(0, 2) || null;
   else { const n = parseInt(v, 10); s[k] = isNaN(n) ? null : n; }
   if (k === "total") { s.status = s.total != null ? "man" : "bad"; s.note = s.total != null ? "আপনি বসিয়েছেন" : "টোটাল নেই"; }
+  s.savedAt = new Date().toISOString().slice(0, 10);
   if ((k === "roll" || k === "sec") && s.status === "bad" && s.total != null && s.roll != null && s.sec) { s.status = "man"; s.note = "আপনি বসিয়েছেন"; }
   save(); draw();
 }
@@ -647,6 +718,8 @@ async function run(fileList) {
   // the new PDFs replace any saved result of the same class + section
   const newKeys = new Set(out.filter(s => s.sec).map(keyOf));
   students = students.filter(s => !newKeys.has(keyOf(s)) && !(s.cls === bc && !s.sec)).concat(out);
+  const today = new Date().toISOString().slice(0, 10);
+  out.forEach(s => s.savedAt = today);
   lastBatch = out;
   activeCls = bc;
   save();
