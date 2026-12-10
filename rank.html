@@ -189,39 +189,40 @@ async function renderPage(pdf, pno, header) {
   return canvas;
 }
 
-async function readStudent(file, worker, prefPage) {
-  const s = { file: file.name, name: "", roll: null, cls: null, sec: null, total: null, full: null, pct: null, ints: [], raw: "", status: "bad", note: "" };
-  let pdf;
-  try { pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; }
-  catch (e) { s.note = "PDF খোলা যায়নি"; return s; }
-  const n = pdf.numPages;
-  const order = [prefPage, prefPage + 1, prefPage - 1];
-  for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
-  for (const p of order) {
-    if (p < 1 || p > n) continue;
-    const canvas = await renderPage(pdf, p);
-    const { data } = await worker.recognize(canvas);
-    const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
-    const pctLines = lines.filter(l => l.includes("%"));
-    if (pctLines.length < 3) { canvas.width = canvas.height = 0; continue; }   // not the marks page
-    // header: top-left part only (keeps the QR code out)
-    const hc = await renderPage(pdf, p, true);
-    const hdr = await worker.recognize(hc);
-    hc.width = hc.height = 0;
-    Object.assign(s, headerInfo(hdr.data.text));
-    if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
-    const tl = parseTotalLine(pctLines[pctLines.length - 1]);
-    if (tl) { s.pct = tl.pct; s.ints = tl.ints; s.raw = tl.raw; }
-    s.page = p;
-    // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
-    const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
-    if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
-    canvas.width = canvas.height = 0;
-    break;
-  }
-  if (!s.raw) s.note = "নাম্বারের পাতা পাওয়া যায়নি";
-  pdf.destroy();
+function blankStudent(label) {
+  return { file: label, name: "", roll: null, cls: null, sec: null, total: null, full: null, pct: null, ints: [], raw: "", status: "bad", note: "" };
+}
+// read one page; returns a student if it is a marks page (has the % column), else null
+async function ocrPage(pdf, p, worker, file, label) {
+  const canvas = await renderPage(pdf, p);
+  const { data } = await worker.recognize(canvas);
+  canvas.width = canvas.height = 0;
+  const lines = (data.lines || []).map(l => l.text.trim()).filter(Boolean);
+  const pctLines = lines.filter(l => l.includes("%"));
+  if (pctLines.length < 3) return null;   // not the marks page
+  const s = blankStudent(label);
+  // header: top-left part only (keeps the QR code out)
+  const hc = await renderPage(pdf, p, true);
+  const hdr = await worker.recognize(hc);
+  hc.width = hc.height = 0;
+  Object.assign(s, headerInfo(hdr.data.text));
+  if (!s.roll) Object.assign(s, Object.fromEntries(Object.entries(headerInfo(data.text)).filter(([k, v]) => v && !s[k])));
+  const tl = parseTotalLine(pctLines[pctLines.length - 1]);
+  if (tl) { s.pct = tl.pct; s.ints = tl.ints; s.raw = tl.raw; }
+  s.page = p;
+  // the portal's file name carries class and section, e.g. HPRC_Class-VIII_A_2026.pdf — trust it first
+  const fm = file.name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
+  if (fm && ROMAN.includes(fm[1].toUpperCase())) { s.cls = fm[1].toUpperCase(); s.sec = fm[2].toUpperCase(); }
   return s;
+}
+// first marks page found among these pages (in this order)
+async function findMarks(pdf, pages, worker, file) {
+  for (const p of pages) {
+    if (p < 1 || p > pdf.numPages) continue;
+    const s = await ocrPage(pdf, p, worker, file, `${file.name} — পাতা ${p}`);
+    if (s) return s;
+  }
+  return null;
 }
 
 // decide the total using three checks: written total, sum of S.E. columns, % x full marks
@@ -528,11 +529,9 @@ async function run(fileList) {
   const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!files.length || busy) return;
   busy = true;
-  const total = files.length; let done = 0;
-  const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (done / total * 100) + "%"; };
-  upd();
+  $("prog").textContent = "…"; $("barIn").style.width = "0";
   $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হচ্ছে…";
-  const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2), total));
+  const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
   const workers = [];
   try {
     for (let i = 0; i < nw; i++) workers.push(await Tesseract.createWorker("eng"));
@@ -540,18 +539,55 @@ async function run(fileList) {
     $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হলো না। ইন্টারনেট চালু আছে কিনা দেখে পাতাটা আবার খুলুন। (" + e + ")";
     busy = false; return;
   }
-  $("msg").textContent = "পড়া হচ্ছে… এই পাতা বন্ধ করবেন না।";
+  $("msg").textContent = "PDF খোলা হচ্ছে…";
   const pref = parseInt($("pageNo").value, 10) || 3;
+  // open every PDF. A small PDF = one student. A big PDF = a whole class (one student every few pages).
+  const docs = [], tasks = [], out = [];
+  for (const f of files) {
+    try { docs.push({ f, pdf: await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise }); }
+    catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); }
+  }
+  for (const d of docs) {
+    const n = d.pdf.numPages;
+    if (n <= 8) {
+      const order = [pref, pref + 1, pref - 1]; for (let p = 1; p <= n; p++) if (!order.includes(p)) order.push(p);
+      tasks.push(async w => { const s = await findMarks(d.pdf, order, w, d.f); if (s) { s.file = d.f.name; return [s]; } const b = blankStudent(d.f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; return [b]; });
+    } else {
+      // find the first two students' marks pages to learn how many pages each student has
+      $("msg").textContent = `${d.f.name}: ${n} পাতা — প্রতি ছাত্রের কটা পাতা তা দেখা হচ্ছে…`;
+      const w0 = workers[0];
+      const o1 = [pref, pref + 1, pref - 1]; for (let p = 1; p <= 10; p++) if (!o1.includes(p)) o1.push(p);
+      const s1 = await findMarks(d.pdf, o1, w0, d.f);
+      if (!s1) { const b = blankStudent(d.f.name); b.note = "নাম্বারের পাতা পাওয়া যায়নি"; out.push(b); continue; }
+      out.push(s1);
+      const m1 = s1.page, o2 = [m1 + 6]; for (let k = 2; k <= 12; k++) if (!o2.includes(m1 + k)) o2.push(m1 + k);
+      const s2 = await findMarks(d.pdf, o2, w0, d.f);
+      if (!s2) continue;
+      out.push(s2);
+      const B = s2.page - m1;
+      for (let p = s2.page + B; p <= n; p += B) {
+        const pp = p;
+        // usually the marks page is exactly B pages later; if not, look at the pages around it
+        tasks.push(async w => { const s = await findMarks(d.pdf, [pp, pp + 1, pp - 1, pp + 2, pp - 2], w, d.f); return s ? [s] : []; });
+      }
+    }
+  }
+  const total = tasks.length; let done = 0;
+  const upd = () => { $("prog").textContent = `${done} / ${total}`; $("barIn").style.width = (total ? done / total * 100 : 100) + "%"; };
+  upd();
+  $("msg").textContent = "পড়া হচ্ছে… এই পাতা বন্ধ করবেন না।";
   let next = 0;
-  const out = new Array(total);
+  const res = new Array(total);
   await Promise.all(workers.map(async w => {
     while (next < total) {
       const i = next++;
-      try { out[i] = await readStudent(files[i], w, pref); }
-      catch (e) { out[i] = { file: files[i].name, name: "", roll: null, total: null, ints: [], raw: "", status: "bad", note: "সমস্যা: " + e.message }; }
+      try { res[i] = await tasks[i](w); }
+      catch (e) { const b = blankStudent("?"); b.note = "সমস্যা: " + e.message; res[i] = [b]; }
       done++; upd();
     }
   }));
+  res.forEach(r => out.push(...r));
+  docs.forEach(d => d.pdf.destroy());
   for (const w of workers) await w.terminate();
   finalize(out);
   // one batch = one class: use the Class box if chosen, else the class most PDFs show
