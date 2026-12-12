@@ -1433,7 +1433,8 @@ $("tSave").addEventListener("click", () => {
   if (!tState.boxes.total && !tState.boxes.pct) { alert("অন্তত টোটাল বা শতকরার চৌকো আঁকুন।"); return; }
   if (!tState.boxes.roll) { alert("রোলের চৌকো আঁকুন — র‍্যাংকের জন্য রোল লাগে।"); return; }
   if (!name) { alert("একটা নাম দিন, যেমন: Class IX card"); return; }
-  const T = { name, P: parseInt($("tPer").value, 10) || 1, boxes: tState.boxes };
+  const tm = tState.file ? tState.file.name.match(/Class[-_ ]?([IVX]{1,4})(?![A-Za-z])/i) : null;
+  const T = { name, P: parseInt($("tPer").value, 10) || 1, boxes: tState.boxes, cls: tm && ROMAN.includes(tm[1].toUpperCase()) ? tm[1].toUpperCase() : null };
   const i = templates.findIndex(t => t.name === name);
   if (i >= 0) templates[i] = T; else templates.push(T);
   saveTemplates(); fillTplSel(i >= 0 ? i : templates.length - 1);
@@ -1488,7 +1489,14 @@ async function run(fileList) {
     try { pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; }
     catch (e) { const b = blankStudent(f.name); b.note = "PDF খোলা যায়নি"; out.push(b); return; }
     const n = pdf.numPages;
-    if (TPL) {
+    const fcls = (f.name.match(/Class[-_ ]?([IVX]{1,4})(?![A-Za-z])/i) || [])[1];
+    let useTpl = !!TPL && !(TPL.cls && fcls && fcls.toUpperCase() !== TPL.cls);
+    if (useTpl) {
+      // quick check on the first card: if the boxes give no total and no %, this card is of another kind
+      const t0 = await readTplCard(pdf, 0, TPL, w, f);
+      if (t0.total == null && t0.pct == null) useTpl = false;
+    }
+    if (useTpl) {
       // taught card: one student every TPL.P pages, read only the boxes
       const count = Math.floor(n / TPL.P), items = [];
       for (let k = 0; k < count; k++) items.push({ kind: "tpl", base: k * TPL.P });
