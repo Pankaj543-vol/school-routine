@@ -5,22 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF হুবহু এডিটর</title>
 <meta name="claude:search" content="A PDF and photo editor that runs in the browser. Open a PDF or a photo of a page, cover unwanted text with paper-coloured boxes, and write new text whose size, font and ink colour are measured from the text already on the page. Saves a new PDF the same size as the original, ready to print. It can also place a scanned signature with its paper background removed, and turn a scanned page into clean black and white. Similar to a white-out and retype tool.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tinos:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caladea:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gelasio:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiro+Bangla&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&family=Hind+Siliguri:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tinos:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caladea:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cousine:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gelasio:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiro+Bangla&display=swap" media="print" onload="this.media=\'all\'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&family=Hind+Siliguri:wght@500&display=swap" media="print" onload="this.media=\'all\'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef1f4,#16191d);--bar:light-dark(#ffffff,#22262b);--ink:light-dark(#15181c,#eef0f2);--mute:light-dark(#555c66,#a9b0b8);--line:light-dark(#d5dae0,#3a4048);--acc:#1565c0;--accbg:light-dark(#e3eefb,#1d3350);--red:#c62828}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;overflow-x:hidden}
+[hidden]{display:none!important}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--bar);border-radius:8px;cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
@@ -29,18 +30,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 </head>
 <body>
 <style>
-header{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
-header h1{font-size:18px;margin:0;font-weight:700;flex:1}
+header{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--bar);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:700;flex:1}
 .open{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--acc);color:var(--acc);font-weight:500;cursor:pointer}
 .open input{display:none}
 #save{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-.tools{display:flex;gap:6px;padding:6px 10px;background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto}
+.top{position:sticky;top:0;z-index:5;background:var(--bar);border-bottom:1px solid var(--line)}
+.tools{display:flex;gap:6px;padding:6px 8px;overflow-x:auto}
 .tools button{flex:none;font-weight:500}
 .tools button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-#hint{padding:6px 12px;font-size:14px;color:var(--ink);background:var(--accbg);border-bottom:1px solid var(--line)}
+#hint{padding:4px 10px;font-size:14px;line-height:1.35;color:var(--ink);background:var(--accbg)}
 .pbar{display:flex;gap:6px;align-items:center;justify-content:center;padding:4px 8px;font-size:14px;color:var(--mute)}
 .pbar button{min-height:34px;padding:0 10px}
-#wrap{flex:1;overflow:auto;padding:8px;-webkit-overflow-scrolling:touch}
+#wrap{overflow-x:auto;padding:4px 4px 24px}
 #cv{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .sigbtn{flex:none;border-color:var(--line);color:inherit}
 #bwbar{display:flex;gap:8px;align-items:center;justify-content:center;padding:2px 10px 6px;font-size:14px}
@@ -54,7 +56,7 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
 .card .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .card input[type=range]{flex:1;height:32px}
 #sigok{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-#empty{max-width:520px;margin:20px auto;background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+#empty{max-width:520px;margin:12px auto;background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 #empty h2{margin:0 0 8px;font-size:20px}
 #empty ol{margin:0;padding-left:22px}
 #empty li{margin:4px 0}
@@ -64,7 +66,7 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
   <label class="open">PDF / ছবি খুলুন<input id="file" type="file" accept="application/pdf,image/*"></label>
   <button id="save">PDF সেভ</button>
 </header>
-<div class="tools" id="tools">
+<div class="top"><div class="tools" id="tools">
   <button data-m="view">দেখুন</button>
   <button data-m="sample">মাপ নিন</button>
   <button data-m="erase">মুছুন</button>
@@ -75,7 +77,7 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
   <button id="undo">আগের অবস্থায়</button>
   <button id="cmp">আসল দেখুন</button>
 </div>
-<div id="hint">শুরু করতে উপরে "PDF / ছবি খুলুন" চাপুন।</div>
+<div id="hint">শুরু করতে উপরে "PDF / ছবি খুলুন" চাপুন।</div></div>
 <div class="pbar">
   <button id="prev" aria-label="আগের পাতা">◀</button><span id="pg">পাতা – / –</span><button id="next" aria-label="পরের পাতা">▶</button>
   <span style="width:14px"></span>
@@ -84,6 +86,7 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
 <div id="bwbar" hidden><label>কালি গাঢ়তা <input id="bwcut" type="range" min="0" max="100" value="50"></label><span id="bwv">50</span></div>
 <div id="wrap">
   <div id="empty">
+    <label class="open" style="display:flex;justify-content:center;min-height:52px;font-size:18px;margin-bottom:12px">এখানে চেপে PDF বা ছবি খুলুন<input id="file2" type="file" accept="application/pdf,image/*"></label>
     <h2>কীভাবে কাজ করে</h2>
     <ol>
       <li><b>PDF বা ছবি খুলুন।</b> পাতাটা হুবহু দেখাবে।</li>
@@ -97,10 +100,10 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
 </div>
 
 <style>
-#panel{background:var(--bar);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px}
+#panel{position:sticky;bottom:0;z-index:5;background:var(--bar);border-top:2px solid var(--acc);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:grid;gap:5px}
 #panel .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #selinfo{font-size:13px;color:var(--mute)}
-#tx{width:100%;min-height:44px;max-height:90px;resize:vertical;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#tx{flex:1;min-height:42px;max-height:80px;resize:vertical;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #fn{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bar);padding:0 6px;flex:1 1 150px}
 #sz{width:70px;min-height:40px;font-size:16px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #co{width:44px;height:40px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bar)}
@@ -117,10 +120,10 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
   <div style="font-size:13px;color:var(--mute)">চৌকো খোপ মানে স্বচ্ছ, ওখানে পাতার লেখা দেখা যাবে। দাগ বা ছায়া থেকে গেলে "পরিষ্কার" ডানে টানুন।</div>
   <div class="row"><button id="sigok">পাতায় বসান</button><button id="signo">বাতিল</button></div>
 </div></div>
-<section id="panel">
+<section id="panel" hidden>
   <div class="row"><span id="selinfo">নতুন লেখার মাপ</span></div>
-  <textarea id="tx" rows="1" placeholder="এখানে লেখা লিখুন বা বদলান"></textarea>
-  <div class="row">
+  <div class="row" id="txrow"><textarea id="tx" rows="1" placeholder="এখানে লেখা লিখুন বা বদলান"></textarea><button id="done" style="background:var(--acc);color:#fff;border-color:var(--acc)">ঠিক আছে</button></div>
+  <div class="row" id="strow">
     <select id="fn" aria-label="ফন্ট"></select>
     <button id="sm" aria-label="সাইজ কমান">−</button>
     <input id="sz" type="number" step="0.5" min="3" max="200" aria-label="সাইজ pt"><span>pt</span>
@@ -179,6 +182,7 @@ function mapFont(raw,fam){
 }
 
 /* ---------- open file ---------- */
+$('#file2').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await openFile(f);});
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await openFile(f);});
 async function openFile(f){
  hint('খোলা হচ্ছে…');
@@ -203,7 +207,7 @@ async function openFile(f){
   }
  }catch(err){hint('ফাইলটা খোলা গেল না: '+(err&&err.message||err));return;}
  $('#empty').hidden=true;cv.hidden=false;
- setMode('sample');syncPanel();await show();
+ st.mode='text';syncPanel();await show();setMode('text');
 }
 
 /* ---------- page rendering ---------- */
@@ -240,13 +244,14 @@ async function loadItems(pg){
 }
 async function show(){
  const pg=cur();if(!pg)return;
- const cssW=Math.max(200,(wrap.clientWidth-16)*st.zoom),S=cssW/pg.w,cssH=pg.h*S;
+ const cssW=Math.max(200,Math.min(wrap.clientWidth-8,820)*st.zoom),S=cssW/pg.w,cssH=pg.h*S;
  const dpr=Math.min(window.devicePixelRatio||1,Math.sqrt(14e6/(cssW*cssH)));
  st.S=S;st.dpr=dpr;
  cv.style.width=cssW+'px';cv.style.height=cssH+'px';cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);
  $('#pg').textContent=`পাতা ${st.cur+1} / ${st.pages.length}`;$('#zl').textContent=Math.round(st.zoom*100)+'%';
  draw();
- await ensureBase(st.cur,S*dpr);draw();
+ try{await ensureBase(st.cur,S*dpr);}catch(e){hint('পাতাটা দেখানো গেল না: '+(e&&e.message||e));}
+ draw();
  if(st.mode==='text')setMode('text');
 }
 
@@ -331,8 +336,9 @@ const HINTS={
  move:'লেখা বা বাক্স আঙুলে টেনে সরান। খুব অল্প সরাতে নিচের তীর বোতাম চাপুন।'};
 function setMode(m){
  st.mode=m;document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
- cv.style.touchAction=m==='view'?'pan-x pan-y pinch-zoom':'none';
- if(m==='text'){const pg=cur();hint(pg&&pg.items&&pg.items.length?'নীল দাগ দেওয়া পুরনো লেখায় ট্যাপ করলে সেটা মুছে একই মাপে বদলানো যাবে। ফাঁকা জায়গায় ট্যাপ করলে নতুন লেখা বসবে।':'যেখানে লিখবেন সেখানে ট্যাপ করুন। আগে "মাপ নিন" দিয়ে পাশের লেখার মাপ নিয়ে নিন।');}
+ cv.style.touchAction=(m==='view'||m==='text')?'pan-x pan-y pinch-zoom':'none';
+ cv.style.cursor=m==='text'?'text':m==='move'?'move':m==='view'?'default':'crosshair';
+ if(m==='text'){const pg=cur();hint(pg&&pg.items&&pg.items.length?'লিখুন: হালকা নীল দাগের পুরনো লেখায় ক্লিক করলে সেটা মুছে একই মাপে বদলানো যাবে। ফাঁকা জায়গায় ক্লিক করলে নতুন লেখা বসবে।':'যেখানে লিখবেন সেখানে ট্যাপ করুন। আগে "মাপ নিন" দিয়ে পাশের লেখার মাপ নিয়ে নিন।');}
  else hint(HINTS[m]);
  draw();
 }
@@ -344,7 +350,7 @@ const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/st.S
 cv.addEventListener('pointerdown',e=>{
  if(!st.pages.length)return;const p=pt(e);
  st.drag={sx:p.x,sy:p.y,moved:false,box:null,obj:null};st.flash=null;
- if(st.mode==='view')return;
+ if(st.mode==='view'||(st.mode==='text'&&e.pointerType!=='mouse'))return;
  e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}
  if(st.mode==='move'){const o=hit(p);if(o){pushUndo();selectObj(o);st.drag.obj=o;st.drag.ox=o.x;st.drag.oy=o.y;}}
 });
@@ -414,6 +420,7 @@ function loadFont(o){try{document.fonts.load(fontStr({...o,size:20}),'Aaঅআ')
 /* ---------- panel ---------- */
 function syncPanel(){
  const o=sel();const isT=o&&o.t==='text';const s=isT?o:st.style;
+ $('#panel').hidden=!o;$('#txrow').hidden=!isT;$('#strow').hidden=!isT&&!(o&&o.t==='img');
  $('#selinfo').textContent=o?(isT?'বাছাই করা লেখা':o.t==='img'?'বাছাই করা সই: চওড়া '+Math.round(o.w)+' pt ('+Math.round(o.w/72*25.4)+' mm)। − + দিয়ে ছোট-বড় করুন, টেনে সরান।':'বাছাই করা মোছার বাক্স (শুধু রং বদলানো যায়)'):'নতুন লেখার মাপ: সাইজ '+st.style.size+' pt';
  if(isT)tx.value=o.text;else if(o)tx.value='';
  if(o&&o.t==='img'){sz.value=Math.round(o.w);return;}
@@ -440,6 +447,7 @@ document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
  const o=sel();if(!o){hint('আগে কোনো লেখা বা বাক্স বাছাই করুন।');return;}
  pushUndo();const s=0.25,n=b.dataset.n;
  if(n==='l')o.x-=s;if(n==='r')o.x+=s;if(n==='u')o.y-=s;if(n==='d')o.y+=s;draw();});
+$('#done').onclick=()=>{st.sel=null;syncPanel();draw();hint('ঠিক আছে। আরও লিখতে পাতায় অন্য জায়গায় ক্লিক করুন, শেষ হলে "PDF সেভ" চাপুন।');};
 $('#del').onclick=()=>{const o=sel();if(!o){hint('আগে কোনো লেখা বা বাক্স বাছাই করুন।');return;}pushUndo();st.objs=st.objs.filter(x=>x!==o);st.sel=null;syncPanel();draw();};
 document.addEventListener('keydown',e=>{
  if(e.target.matches('textarea,input,select'))return;
