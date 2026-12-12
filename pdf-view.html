@@ -266,7 +266,7 @@ async function show(){
 
 /* ---------- drawing ---------- */
 function bbox(o){
- if(o.t==='rect'||o.t==='img')return{x:o.x,y:o.y,w:o.w,h:o.h};
+ if(o.t==='rect'||o.t==='img'||o.t==='patch')return{x:o.x,y:o.y,w:o.w,h:o.h};
  mctx.font=fontStr(o);const ls=lines(o);
  const w=Math.max(...ls.map(l=>mctx.measureText(l).width),o.size*0.5);
  return{x:o.x,y:o.y-o.size*0.9,w,h:(ls.length-1)*o.size*LH+o.size*1.15};
@@ -274,6 +274,7 @@ function bbox(o){
 function drawObj(g,o){
  if(o.t==='rect'){g.fillStyle=o.color;g.fillRect(o.x,o.y,o.w,o.h);return;}
  if(o.t==='img'){const c=st.imgs[o.img];if(c)g.drawImage(c,o.x,o.y,o.w,o.h);return;}
+ if(o.t==='patch'){const c=st.imgs[o.img];if(st.bw.on||!c){g.fillStyle=st.bw.on?'#ffffff':o.color;g.fillRect(o.x,o.y,o.w,o.h);}else g.drawImage(c,o.x,o.y,o.w,o.h);return;}
  g.font=fontStr(o);g.fillStyle=o.color;g.textBaseline='alphabetic';
  lines(o).forEach((l,i)=>g.fillText(l,o.x,o.y+i*o.size*LH));
 }
@@ -311,6 +312,40 @@ function bgColor(box){
  const avg=[1,2,3].map(j=>top.reduce((s,v)=>s+v[j],0)/top.length);
  if(avg.every(v=>v>243))return'#ffffff';
  return hex(...avg);
+}
+function patchFill(box){
+ const pg=cur(),c=pg&&pg.base;if(!c)return null;const r=pg.rs,M=3;
+ const X0=Math.floor(box.x*r),Y0=Math.floor(box.y*r),X1=Math.ceil((box.x+box.w)*r),Y1=Math.ceil((box.y+box.h)*r);
+ const W=X1-X0,H=Y1-Y0;if(W<1||H<1)return null;
+ const ex0=Math.max(0,X0-M),ey0=Math.max(0,Y0-M),ex1=Math.min(c.width,X1+M),ey1=Math.min(c.height,Y1+M);
+ const EW=ex1-ex0,EH=ey1-ey0,d=c.getContext('2d').getImageData(ex0,ey0,EW,EH).data;
+ const at=(x,y)=>{x=Math.max(ex0,Math.min(ex1-1,x));y=Math.max(ey0,Math.min(ey1-1,y));const i=((y-ey0)*EW+(x-ex0))*4;return[d[i],d[i+1],d[i+2]];};
+ const ring=[];for(let x=X0-M;x<X1+M;x++)for(const y of[Y0-2,Y0-1,Y1,Y1+1])ring.push(at(x,y));
+ for(let y=Y0;y<Y1;y++)for(const x of[X0-2,X0-1,X1,X1+1])ring.push(at(x,y));
+ const L=v=>0.299*v[0]+0.587*v[1]+0.114*v[2];
+ const hist={};let best=null,bn=0;
+ for(const v of ring){const k=(v[0]>>3)+','+(v[1]>>3)+','+(v[2]>>3);const n=(hist[k]=(hist[k]||0)+1);if(n>bn){bn=n;best=k;}}
+ const mc=[0,0,0];let mn=0;for(const v of ring){if((v[0]>>3)+','+(v[1]>>3)+','+(v[2]>>3)===best){mc[0]+=v[0];mc[1]+=v[1];mc[2]+=v[2];mn++;}}
+ const mode=mc.map(x=>x/mn),ml=L(mode);
+ const clean=v=>L(v)<ml-35?mode:v;
+ let sd=0,sn=0;for(const v of ring){const l=L(v);if(l>=ml-35){sd+=(l-ml)**2;sn++;}}sd=Math.min(6,Math.sqrt(sd/Math.max(1,sn)));
+ const avg=(pts)=>{const a=[0,0,0];pts.forEach(p=>{const v=clean(p);a[0]+=v[0];a[1]+=v[1];a[2]+=v[2];});return a.map(x=>x/pts.length);};
+ const top=[],bot=[],lef=[],rig=[];
+ for(let x=X0;x<X1;x++){top.push(avg([at(x-1,Y0-1),at(x,Y0-1),at(x+1,Y0-1),at(x,Y0-2)]));bot.push(avg([at(x-1,Y1),at(x,Y1),at(x+1,Y1),at(x,Y1+1)]));}
+ for(let y=Y0;y<Y1;y++){lef.push(avg([at(X0-1,y-1),at(X0-1,y),at(X0-1,y+1),at(X0-2,y)]));rig.push(avg([at(X1,y-1),at(X1,y),at(X1,y+1),at(X1+1,y)]));}
+ const o=document.createElement('canvas');o.width=W;o.height=H;const g=o.getContext('2d'),im=g.createImageData(W,H),q=im.data;
+ for(let y=0;y<H;y++){const v=(y+0.5)/H;for(let x=0;x<W;x++){const u=(x+0.5)/W,i=(y*W+x)*4;
+  const wv=1/(Math.min(v,1-v)+0.02),wh=1/(Math.min(u,1-u)+0.02),n=sd*((Math.random()+Math.random()+Math.random())-1.5)*1.4;
+  for(let k=0;k<3;k++){const vert=top[x][k]*(1-v)+bot[x][k]*v,hor=lef[y][k]*(1-u)+rig[y][k]*u;q[i+k]=(vert*wh+hor*wv)/(wh+wv)+n;}
+  q[i+3]=255;}}
+ g.putImageData(im,0,0);
+ return{canvas:o,color:hex(...mode)};
+}
+function makeCover(box){
+ const pf=patchFill(box);
+ if(!pf)return{id:st.nid++,t:'rect',page:st.cur,...box,color:bgColor(box)};
+ const id='p'+(st.nid++);st.imgs[id]=pf.canvas;
+ return{id:st.nid++,t:'patch',page:st.cur,...box,img:id,color:pf.color};
 }
 function inkInfo(box){
  const p=pix(box);if(!p)return null;
@@ -384,7 +419,7 @@ cv.addEventListener('pointerup',e=>{
  if(d.rs||d.img){syncPanel();draw();return;}
  if(st.mode==='view'){if(!d.moved)selectObj(hit(p));return;}
  if(st.mode==='erase'){
-  if(d.box&&d.box.w>1.5&&d.box.h>1.5){pushUndo();const m=measureBox(d.box);const o={id:st.nid++,t:'rect',page:st.cur,...d.box,color:bgColor(d.box)};st.objs.push(o);
+  if(d.box&&d.box.w>1.5&&d.box.h>1.5){pushUndo();const m=measureBox(d.box);const o=makeCover(d.box);st.objs.push(o);
    const t={id:st.nid++,t:'text',page:st.cur,x:m.x,y:m.y,text:m.text,font:m.font,size:m.size,bold:m.bold,color:m.color};st.objs.push(t);
    Object.assign(st.style,{font:t.font,size:t.size,bold:t.bold,color:t.color});loadFont(t);selectObj(t);focusTx();
    hint(m.msg+' নিচের বাক্সে নতুন লেখা লিখে "ঠিক আছে" চাপুন। শুধু মুছতে চাইলে বাক্স খালি রেখে "ঠিক আছে" চাপুন।');}
@@ -455,7 +490,7 @@ function tapText(p){
  pushUndo();
  if(it){
   const b=itemBox(it),pad=0.6,ink=inkInfo(b);
-  st.objs.push({id:st.nid++,t:'rect',page:st.cur,x:b.x-pad,y:b.y-pad,w:b.w+2*pad,h:b.h+2*pad,color:bgColor(b)});
+  st.objs.push(makeCover({x:b.x-pad,y:b.y-pad,w:b.w+2*pad,h:b.h+2*pad}));
   const t={id:st.nid++,t:'text',page:st.cur,x:it.x,y:it.y,text:it.str,font:it.font,size:Math.round(it.size*10)/10,bold:it.bold,color:ink?ink.color:'#000000'};
   st.objs.push(t);Object.assign(st.style,{font:t.font,size:t.size,bold:t.bold,color:t.color});
   loadFont(t);selectObj(t);focusTx();
@@ -472,9 +507,9 @@ function loadFont(o){try{document.fonts.load(fontStr({...o,size:20}),'Aaঅআ')
 /* ---------- panel ---------- */
 function syncPanel(){
  const o=sel();const isT=o&&o.t==='text';const s=isT?o:st.style;
- const isI=!!(o&&o.t==='img');$('#panel').hidden=!o;$('#txrow').hidden=!isT;$('#strow').hidden=!isT;$('#imgrow').hidden=!isI;co.hidden=isI;$('#bdl').hidden=isI||!isT;
+ const isI=!!(o&&o.t==='img');$('#panel').hidden=!o;$('#txrow').hidden=!isT;$('#strow').hidden=!isT;$('#imgrow').hidden=!isI;co.hidden=isI||!!(o&&o.t==='patch');$('#bdl').hidden=isI||!isT;
  if(isI)$('#imgw').textContent=Math.round(o.w/72*25.4)+' mm চওড়া';
- $('#selinfo').textContent=o?(isT?'বাছাই করা লেখা':o.t==='img'?'বাছাই করা সই: − + চাপুন, বা সইয়ের নিচের-ডান কোণের নীল চৌকো ধরে টেনে ছোট-বড় করুন। সই ধরে টানলে সরবে।':'বাছাই করা মোছার বাক্স (শুধু রং বদলানো যায়)'):'নতুন লেখার মাপ: সাইজ '+st.style.size+' pt';
+ $('#selinfo').textContent=o?(isT?'বাছাই করা লেখা':o.t==='img'?'বাছাই করা সই: − + চাপুন, বা সইয়ের নিচের-ডান কোণের নীল চৌকো ধরে টেনে ছোট-বড় করুন। সই ধরে টানলে সরবে।':(o.t==='patch'?'বাছাই করা মোছার জায়গা (তীর দিয়ে সরান, বা বাদ দিন)':'বাছাই করা মোছার বাক্স (শুধু রং বদলানো যায়)')):'নতুন লেখার মাপ: সাইজ '+st.style.size+' pt';
  if(isT)tx.value=o.text;else if(o)tx.value='';
  if(o&&o.t==='img'){sz.value=Math.round(o.w);return;}
  fn.value=s.font||'Tinos';sz.value=s.size;bd.checked=!!s.bold;co.value=(o?o.color:st.style.color);
@@ -560,6 +595,11 @@ async function buildPdf(){
   for(const o of objs){
    if(o.t==='rect'){const a=toPdf(o.x,o.y),b=toPdf(o.x+o.w,o.y+o.h);
     P.drawRectangle({x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1]),color:hexRgb(o.color),borderWidth:0});}
+   else if(o.t==='patch'){const a=toPdf(o.x,o.y),b=toPdf(o.x+o.w,o.y+o.h),c=st.imgs[o.img];
+    const bx={x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(b[0]-a[0]),height:Math.abs(b[1]-a[1])};
+    if(st.bw.on||!c){P.drawRectangle({...bx,color:hexRgb(st.bw.on?'#ffffff':o.color),borderWidth:0});}
+    else{if(!pngs[o.img])pngs[o.img]=await doc.embedJpg(await toBytes(c,'image/jpeg',0.95));
+     const bl=toPdf(o.x,o.y+o.h);P.drawImage(pngs[o.img],{x:bl[0],y:bl[1],width:o.w,height:o.h,rotate:degrees(rot)});}}
    else if(o.t==='img'){const c=st.imgs[o.img];if(!c)continue;
     if(!pngs[o.img])pngs[o.img]=await doc.embedPng(await toBytes(c,'image/png'));
     const bl=toPdf(o.x,o.y+o.h);P.drawImage(pngs[o.img],{x:bl[0],y:bl[1],width:o.w,height:o.h,rotate:degrees(rot)});}
