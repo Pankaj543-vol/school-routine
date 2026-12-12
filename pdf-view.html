@@ -44,6 +44,9 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
 .pbar button{min-height:34px;padding:0 10px}
 #wrap{overflow-x:auto;padding:4px 4px 24px}
 #cv{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.seg{display:inline-flex;border:1px solid var(--acc);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:38px;font-weight:500}
+.seg button.on{background:var(--acc);color:#fff}
 .sigbtn{flex:none;border-color:var(--line);color:inherit}
 #bwbar{display:flex;gap:8px;align-items:center;justify-content:center;padding:2px 10px 6px;font-size:14px}
 #bwbar input{width:180px;height:32px}
@@ -64,7 +67,8 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
 <header>
   <h1>PDF হুবহু এডিটর</h1>
   <label class="open">PDF / ছবি খুলুন<input id="file" type="file" accept="application/pdf,image/*"></label>
-  <button id="save">PDF সেভ</button>
+  <span class="seg" role="group" aria-label="রং"><button data-c="color" class="on">রঙিন</button><button data-c="bw">সাদা-কালো</button></span>
+  <button id="save">PDF সেভ (রঙিন)</button>
 </header>
 <div class="top"><div class="tools" id="tools">
   <button data-m="view">দেখুন</button>
@@ -73,7 +77,6 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-m="text">লিখুন</button>
   <button data-m="move">সরান</button>
   <label class="open sigbtn">সই বসান<input id="sigfile" type="file" accept="image/*"></label>
-  <button id="bw">সাদা-কালো</button>
   <button id="undo">আগের অবস্থায়</button>
   <button id="cmp">আসল দেখুন</button>
 </div>
@@ -583,7 +586,7 @@ $('#save').onclick=async()=>{
    hint('PDF ডাউনলোড হয়েছে: '+name+'। ফাইলটা খুলে প্রিন্ট করুন (Scale: 100% / Actual size রাখবেন)।');
   }
  }catch(e){hint('PDF বানাতে সমস্যা হলো: '+(e&&e.message||e));}
- btn.textContent='PDF সেভ';
+ btn.textContent=saveLabel();
 };
 
 /* ---------- black and white ---------- */
@@ -601,11 +604,13 @@ function applyBwImg(){const pg=st.pages[0];if(!pg||!pg.orig)return;
  const c=document.createElement('canvas');c.width=pg.orig.width;c.height=pg.orig.height;c.getContext('2d').drawImage(pg.orig,0,0);bwCanvas(c,st.bw.cut);pg.base=c;}
 function refreshBw(){
  if(st.kind==='img')applyBwImg();else st.pages.forEach(pg=>{pg.base=null;pg.rs=0;});
- $('#bw').classList.toggle('on',st.bw.on);$('#bwbar').hidden=!st.bw.on;show();
+ $('#bwbar').hidden=!st.bw.on;show();
 }
-$('#bw').onclick=()=>{if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}
- st.bw.on=!st.bw.on;refreshBw();
- hint(st.bw.on?'পুরো পাতা সাদা-কালো করা হলো (সব পাতায়)। লেখা হালকা লাগলে "কালি গাঢ়তা" ডানে টানুন, দাগ বেশি এলে বাঁয়ে টানুন।':'সাদা-কালো বন্ধ, আসল রং ফিরে এসেছে।');};
+const saveLabel=()=>'PDF সেভ ('+(st.bw.on?'সাদা-কালো':'রঙিন')+')';
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+ const on=b.dataset.c==='bw';document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+ if(on===st.bw.on)return;st.bw.on=on;$('#save').textContent=saveLabel();if(!st.pages.length){$('#bwbar').hidden=!on;return;}refreshBw();
+ hint(st.bw.on?'সাদা-কালো: সব পাতা সাদা-কালো দেখাচ্ছে, সেভও এভাবেই হবে। লেখা হালকা লাগলে "কালি গাঢ়তা" ডানে টানুন, দাগ বেশি এলে বাঁয়ে।':'রঙিন: আসল রং ফিরে এসেছে, সেভও রঙিন হবে।');});
 let bwT;$('#bwcut').oninput=e=>{st.bw.cut=+e.target.value;$('#bwv').textContent=e.target.value;clearTimeout(bwT);bwT=setTimeout(refreshBw,300);};
 
 /* ---------- signature ---------- */
