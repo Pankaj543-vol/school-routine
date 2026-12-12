@@ -134,14 +134,14 @@ header h1{font-size:18px;margin:0;font-weight:700;flex:1}
   </div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="pdfview-lib/pdf.min.js"></script>
+<script src="pdfview-lib/pdf-lib.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),wrap=$('#wrap'),tx=$('#tx'),fn=$('#fn'),sz=$('#sz'),co=$('#co'),bd=$('#bd');
 const LH=1.2;
-if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='pdfview-lib/pdf.worker.min.js';
 const FONTS=[
  ['Tinos','Times New Roman'],['Arimo','Arial / Helvetica'],['Carlito','Calibri'],['Caladea','Cambria'],
  ['Cousine','Courier'],['Gelasio','Georgia'],['Noto Serif Bengali','বাংলা (সেরিফ)'],['Noto Sans Bengali','বাংলা (সান্স)'],
