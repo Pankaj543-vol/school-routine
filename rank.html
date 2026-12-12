@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Result Rank Tool</title>
 <link rel="manifest" href="rank.webmanifest"><meta name="theme-color" content="#1f3b7a"><link rel="apple-touch-icon" href="rank-192.png"><link rel="icon" href="rank-192.png">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="rank-lib/pdf.min.js"></script>
+<script src="rank-lib/tesseract.min.js"></script>
+<script src="rank-lib/exceljs.min.js"></script>
 <style>
   body { font-family: "Noto Sans Bengali", "Nirmala UI", Vrinda, Arial, sans-serif; margin: 0; background: #f3f5f9; color: #111; }
   header { background: #1f3b7a; color: #fff; padding: 14px 20px; }
@@ -191,7 +191,16 @@
   </div>
 </div>
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "rank-lib/pdf.worker.min.js";
+// the picture-reading engine and its English data come from this same site (works where outside sites are slow or blocked)
+async function makeWorker(onMsg) {
+  const make = Tesseract.createWorker("eng", 1, {
+    workerPath: "rank-lib/worker.min.js", corePath: "rank-lib", langPath: "rank-lib", workerBlobURL: false,
+    logger: m => { if (onMsg && m && m.status && m.status !== "recognizing text") onMsg(`ছবি পড়ার যন্ত্র চালু হচ্ছে… ${Math.round((m.progress || 0) * 100)}%`); }
+  });
+  const late = new Promise((_, no) => setTimeout(() => no(new Error("৩ মিনিটেও চালু হলো না — কম্পিউটার খুব ধীর বা ইন্টারনেট খুব কম")), 180000));
+  return Promise.race([make, late]);
+}
 
 const ROMAN = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"];
 let students = [];   // one per PDF
@@ -1368,7 +1377,7 @@ async function tShowPage() {
 }
 async function tReadAll() {
   if (!tState.pdf) return;
-  if (!tState.worker) { $("tRead").textContent = "পড়ার যন্ত্র চালু হচ্ছে…"; tState.worker = await Tesseract.createWorker("eng"); }
+  if (!tState.worker) { $("tRead").textContent = "পড়ার যন্ত্র চালু হচ্ছে…"; tState.worker = await makeWorker(t => { $("tRead").textContent = t; }); }
   const parts = [];
   for (const f of TFIELDS) {
     const b = tState.boxes[f.k];
@@ -1461,7 +1470,7 @@ async function run(fileList) {
   const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
   const workers = [];
   try {
-    for (let i = 0; i < nw; i++) workers.push(await Tesseract.createWorker("eng"));
+    for (let i = 0; i < nw; i++) workers.push(await makeWorker(t => { $("msg").textContent = t; }));
   } catch (e) {
     $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হলো না। ইন্টারনেট চালু আছে কিনা দেখে পাতাটা আবার খুলুন। (" + e + ")";
     busy = false; return;
