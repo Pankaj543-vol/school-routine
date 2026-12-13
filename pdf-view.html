@@ -94,7 +94,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-m="draw">আঁকুন</button>
   <button data-m="move">সরান</button>
   <button data-m="excel">PDF → Excel</button>
-  <label class="open">সই বসান<input id="sigfile" type="file" accept="image/*"></label>
+  <button id="bsig">সই বসান</button>
   <label class="open">ছবি বসান<input id="imgfile" type="file" accept="image/*"></label>
   <button id="bstamp">স্ট্যাম্প</button>
   <button id="bpages">পাতা সাজান</button>
@@ -178,6 +178,12 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
 </section>
 
 <!-- dialogs -->
+<div id="sigsdlg" class="ov" hidden><div class="card">
+  <h3>সই বসান</h3>
+  <div class="note">রাখা সইয়ে "বসান" চাপলে সঙ্গে সঙ্গে পাতায় বসবে। নতুন সইয়ের ছবি বাছলে আগে পরিষ্কার করে নিয়ে রেখে দেওয়া যাবে। সইগুলো এই ব্রাউজারেই থাকে।</div>
+  <div id="sigslist" style="display:grid;gap:8px"></div>
+  <div class="row"><label class="open">নতুন সইয়ের ছবি বাছুন<input id="sigfile" type="file" accept="image/*"></label><button id="sigsno">বন্ধ</button></div>
+</div></div>
 <div id="sig" class="ov" hidden><div class="card">
   <h3 id="sigtitle">সই বসান</h3>
   <div class="chkbg"><canvas id="sigcv"></canvas></div>
@@ -187,6 +193,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
     <div class="note">চৌকো খোপ মানে স্বচ্ছ, ওখানে পাতার লেখা দেখা যাবে। দাগ বা ছায়া থেকে গেলে "পরিষ্কার" ডানে টানুন।</div>
   </div>
   <label class="chk" id="bgrm"><input type="checkbox" id="sigrm"> কাগজের পেছনটা সরিয়ে দিন</label>
+  <div class="row" id="keeprow"><label class="chk"><input type="checkbox" id="sigkeep" checked> পরে ব্যবহারের জন্য রেখে দিন, নাম:</label><input id="signame" type="text" placeholder="যেমন নিজের সই"></div>
   <div class="row"><button id="sigok" class="pri">পাতায় বসান</button><button id="signo">বাতিল</button></div>
 </div></div>
 
@@ -1099,7 +1106,7 @@ let bwT;$('#bwcut').oninput=e=>{st.bw.cut=+e.target.value;$('#bwv').textContent=
 async function openIns(f,mode){
  if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}
  try{st.ins=await fileCanvas(f);}catch(err){hint('ছবিটা খোলা গেল না।');return;}
- st.insMode=mode;$('#sigtitle').textContent=mode==='sig'?'সই বসান':'ছবি বসান';$('#sigrm').checked=mode==='sig';
+ st.insMode=mode;$('#sigtitle').textContent=mode==='sig'?'সই বসান':'ছবি বসান';$('#sigrm').checked=mode==='sig';$('#keeprow').hidden=mode!=='sig';$('#signame').value='';$('#sigsdlg').hidden=true;
  $('#sig').hidden=false;sigPreview();
 }
 $('#sigfile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openIns(f,'sig');});
@@ -1134,16 +1141,40 @@ $('#signo').onclick=()=>{$('#sig').hidden=true;st.ins=null;};
 function visCenter(){setCur(visiblePage());const pg=cur(),r=cv.getBoundingClientRect();
  const vt=Math.max(r.top,$('.top').getBoundingClientRect().bottom),vb=Math.min(r.bottom,window.innerHeight-170);
  return{pg,cx:((Math.max(r.left,0)+Math.min(r.right,window.innerWidth))/2-r.left)/st.S,cy:((vt+Math.max(vt+20,vb))/2-r.top)/st.S};}
-$('#sigok').onclick=()=>{
- const c=sigProcess();if(!c){hint('ছবিতে কোনো কালি পাওয়া গেল না।');return;}
- const id='s'+(st.nid++);st.imgs[id]=c;
+function placeIns(c,isSig){
+ const id='s'+(st.nid++);st.imgs[id]=c;st.insMode=isSig?'sig':'img';
  let{pg,cx,cy}=visCenter();
  let w=Math.min(st.insMode==='sig'?140:220,pg.w*0.6),h=w*c.height/c.width;if(h>pg.h*0.6){h=pg.h*0.6;w=h*c.width/c.height;}
  cx=Math.max(w/2,Math.min(pg.w-w/2,cx));cy=Math.max(h/2,Math.min(pg.h-h/2,cy));
  pushUndo();const o={id:st.nid++,t:'img',page:st.cur,img:id,x:cx-w/2,y:cy-h/2,w,h};st.objs.push(o);
- $('#sig').hidden=true;st.ins=null;setMode('move');selectObj(o);
+ $('#sig').hidden=true;$('#sigsdlg').hidden=true;st.ins=null;setMode('move');selectObj(o);
  hint('বসানো হলো। টেনে জায়গামতো সরান, নিচের − + দিয়ে ছোট-বড় করুন।');
+}
+$('#sigok').onclick=async()=>{
+ const c=sigProcess();if(!c){hint('ছবিতে কোনো কালি পাওয়া গেল না।');return;}
+ const keep=st.insMode==='sig'&&$('#sigkeep').checked;const name=$('#signame').value.trim()||'সই '+new Date().toLocaleDateString('en-GB');
+ placeIns(c,st.insMode==='sig');
+ if(keep){try{const blob=await cBlob(c);await sdb('readwrite',o=>o.put({id:Date.now(),name,blob,when:Date.now()}));hint(`বসানো হলো, আর "${name}" নামে রেখে দেওয়া হলো। পরে "সই বসান" চাপলে তালিকায় পাবেন।`);}
+  catch(e){hint('বসানো হলো, কিন্তু সইটা রাখা গেল না। পাতাটা github লিঙ্কে খুলে চেষ্টা করুন।');}}
 };
+/* saved signatures */
+function sigDb(){return new Promise((res,rej)=>{const q=indexedDB.open('pdf-edit-sigs',1);q.onupgradeneeded=()=>q.result.createObjectStore('sigs',{keyPath:'id'});q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
+async function sdb(mode,fn){const db=await sigDb();return new Promise((res,rej)=>{const t=db.transaction('sigs',mode),o=t.objectStore('sigs');const r=fn(o);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);});}
+async function showSigs(){
+ const box=$('#sigslist');box.textContent='';let list=[];
+ try{list=await sdb('readonly',o=>o.getAll())||[];}catch(e){box.textContent='রাখা সই পড়া গেল না।';return;}
+ if(!list.length){box.textContent='এখনো কোনো সই রাখা হয়নি। নিচে "নতুন সইয়ের ছবি বাছুন" চাপুন।';return;}
+ list.sort((a,b)=>b.when-a.when);
+ for(const s of list){const d=document.createElement('div');d.className='row';d.style.cssText='border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg)';
+  const im=document.createElement('img');im.src=URL.createObjectURL(s.blob);im.style.cssText='height:44px;max-width:150px;background:#fff;border:1px solid var(--line);border-radius:4px';im.alt=s.name;
+  const t=document.createElement('div');t.style.flex='1';t.textContent=s.name;
+  const ob=document.createElement('button');ob.className='pri';ob.textContent='বসান';ob.onclick=async()=>{placeIns(await blobCanvas(s.blob),true);};
+  const db=document.createElement('button');db.textContent='মুছুন';db.style.color='var(--red)';db.style.borderColor='var(--red)';
+  db.onclick=async()=>{if(db.dataset.sure!=='1'){db.dataset.sure='1';db.textContent='সত্যি মুছবেন?';return;}await sdb('readwrite',o=>o.delete(s.id));hint(`"${s.name}" মুছে দেওয়া হলো।`);showSigs();};
+  d.append(im,t,ob,db);box.appendChild(d);}
+}
+$('#bsig').onclick=()=>{if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}showSigs();$('#sigsdlg').hidden=false;};
+$('#sigsno').onclick=()=>{$('#sigsdlg').hidden=true;};
 
 /* ---------- stamps ---------- */
 const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();};
