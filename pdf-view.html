@@ -158,8 +158,8 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
     <button id="sp" aria-label="সাইজ বাড়ান">+</button>
     <span class="seg" id="algn"><button data-a="left">বাঁয়ে</button><button data-a="center">মাঝে</button><button data-a="right">ডানে</button></span>
   </div>
-  <div class="row" id="wrow"><span>মোটা:</span><button id="km" aria-label="সরু করুন">−</button><b id="kv" style="min-width:44px;text-align:center">0</b><button id="kp" aria-label="মোটা করুন">+</button>
-    <span style="margin-left:8px">চওড়া:</span><button id="xm" aria-label="চাপা করুন">−</button><b id="xv" style="min-width:52px;text-align:center">100%</b><button id="xp" aria-label="চওড়া করুন">+</button></div>
+  <div class="row" id="wrow"><span>মোটা:</span><button id="km" aria-label="সরু করুন">−</button><input id="kv" type="number" step="0.1" min="0" aria-label="মোটা pt" style="width:70px;min-height:40px;text-align:center;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><button id="kp" aria-label="মোটা করুন">+</button>
+    <span style="margin-left:8px">চওড়া:</span><button id="xm" aria-label="চাপা করুন">−</button><input id="xv" type="number" step="1" min="10" aria-label="চওড়া %" style="width:80px;min-height:40px;text-align:center;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><span>%</span><button id="xp" aria-label="চওড়া করুন">+</button></div>
   <div class="row" id="imgrow"><b>মাপ:</b>
     <button id="imgm" style="min-width:48px;font-size:20px" aria-label="ছোট করুন">−</button>
     <span id="imgw" style="min-width:90px;text-align:center;font-weight:700">—</span>
@@ -841,7 +841,7 @@ function syncPanel(){
  const o=sel();const isT=!!(o&&o.t==='text'),isI=!!(o&&o.t==='img'),isS=!!(o&&o.t==='shape');const s=isT?o:st.style;
  $('#panel').hidden=!o;$('#txrow').hidden=!isT;$('#strow').hidden=!isT;$('#wrow').hidden=!isT;$('#imgrow').hidden=!isI;
  co.hidden=isI||!!(o&&o.t==='patch');$('#bdl').hidden=!isT;
- if(isT){$('#kv').textContent=(o.stroke||0).toFixed(1);$('#xv').textContent=Math.round((o.sx||1)*100)+'%';document.querySelectorAll('#algn button').forEach(b=>b.classList.toggle('on',b.dataset.a===(o.align||'left')));}
+ if(isT){$('#kv').value=(o.stroke||0).toFixed(1);$('#xv').value=Math.round((o.sx||1)*100);document.querySelectorAll('#algn button').forEach(b=>b.classList.toggle('on',b.dataset.a===(o.align||'left')));}
  if(isI)$('#imgw').textContent=Math.round(o.w/72*25.4)+' mm চওড়া';
  $('#selinfo').textContent=!o?'':isT?(o.box?'বাছাই করা স্ট্যাম্প':'বাছাই করা লেখা'):isI?'বাছাই করা সই / ছবি: − + চাপুন, বা নিচের-ডান কোণের নীল চৌকো ধরে টেনে ছোট-বড় করুন। ধরে টানলে সরবে।':isS?'বাছাই করা দাগ: রং বদলান, তীর দিয়ে সরান, বা বাদ দিন':o.t==='patch'?'বাছাই করা মোছার জায়গা (তীর দিয়ে সরান, বা বাদ দিন)':'বাছাই করা মোছার বাক্স';
  if(isT)tx.value=o.text;else if(o)tx.value='';
@@ -871,9 +871,11 @@ function nudge(dx,dy){const o=sel();if(!o){hint('আগে কোনো লে�
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const s=0.25,n=b.dataset.n;nudge(n==='l'?-s:n==='r'?s:0,n==='u'?-s:n==='d'?s:0);});
 const adjT=f=>{const o=sel();if(!o||o.t!=='text')return;pushUndo();f(o);Object.assign(st.style,{stroke:o.stroke,sx:o.sx});syncPanel();draw();};
 $('#km').onclick=()=>adjT(o=>o.stroke=Math.max(0,Math.round(((o.stroke||0)-0.1)*10)/10));
-$('#kp').onclick=()=>adjT(o=>o.stroke=Math.min(o.size*0.3,Math.round(((o.stroke||0)+0.1)*10)/10));
-$('#xm').onclick=()=>adjT(o=>o.sx=Math.max(0.5,Math.round(((o.sx||1)-0.03)*100)/100));
-$('#xp').onclick=()=>adjT(o=>o.sx=Math.min(2,Math.round(((o.sx||1)+0.03)*100)/100));
+$('#kp').onclick=()=>adjT(o=>o.stroke=Math.min(100,Math.round(((o.stroke||0)+0.1)*10)/10));
+$('#xm').onclick=()=>adjT(o=>o.sx=Math.max(0.1,Math.round(((o.sx||1)-0.03)*100)/100));
+$('#xp').onclick=()=>adjT(o=>o.sx=Math.min(50,Math.round(((o.sx||1)+0.03)*100)/100));
+$('#kv').onchange=()=>{const v=parseFloat($('#kv').value);if(v>=0&&v<=100)adjT(o=>o.stroke=Math.round(v*10)/10);else syncPanel();};
+$('#xv').onchange=()=>{const v=parseFloat($('#xv').value);if(v>=10&&v<=5000)adjT(o=>o.sx=Math.round(v)/100);else syncPanel();};
 $('#imgm').onclick=()=>{const o=sel();if(o&&o.t==='img')imgW(o.w*0.92);};
 $('#imgp').onclick=()=>{const o=sel();if(o&&o.t==='img')imgW(o.w*1.08);};
 $('#imgdone').onclick=()=>{st.sel=null;syncPanel();draw();hint('বসানো হয়ে গেছে। আবার বদলাতে তার উপর ক্লিক করুন।');};
