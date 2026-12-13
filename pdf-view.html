@@ -95,6 +95,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-m="move">সরান</button>
   <button data-m="excel">PDF → Excel</button>
   <button id="bsig">সই বসান</button>
+  <button data-m="crop">অংশ কেটে নিন</button>
   <label class="open">ছবি বসান<input id="imgfile" type="file" accept="image/*"></label>
   <button id="bstamp">স্ট্যাম্প</button>
   <button id="bpages">পাতা সাজান</button>
@@ -622,6 +623,7 @@ const HINTS={
  sample:'পাশের কোনো লেখার উপর ক্লিক করুন, বা একটা শব্দের চারদিকে টেনে বাক্স করুন। তার সাইজ আর কালি নতুন লেখায় বসবে।',
  erase:'মুছুন: যে লেখাটা বদলাবেন তার উপর টেনে বাক্স করুন। মুছে গিয়ে ওই জায়গাতেই একই মাপের লেখার বাক্স আসবে।',
  draw:'আঁকুন: উপরের সারি থেকে হাইলাইট, দাগ, তীর, বাক্স, গোল বা কলম বেছে পাতার উপর টানুন।',
+ crop:'অংশ কেটে নিন: পাতার যে অংশ নেবেন (সই, লোগো, সিল, ছবি), তার চারদিকে টেনে বাক্স করুন। কাটা অংশ পরিষ্কার করার জানালায় খুলবে।',
  copy:'যে লেখার মতো দেখতে চান, পাতায় সেই লেখার উপর টেনে বাক্স করুন। বাছাই করা লেখাটা ঠিক সেই ফন্ট, সাইজ, মোটা আর কালিতে বদলে যাবে।',
  excel:'PDF → Excel: নীল ঘরগুলোই Excel-এর ঘর হবে। কলামের ভাগ ভুল হলে নীল খাড়া দাগ টেনে সরান। দাগে একবার ক্লিক করলে দাগ উঠে যায়, টেবিলের ফাঁকা জায়গায় ক্লিক করলে নতুন খাড়া দাগ বসে। লাল ঘর = পড়তে সন্দেহ।',
  move:'সরান: লেখা, ছবি বা দাগ টেনে সরান। অল্প সরাতে কিবোর্ডের তীর বা নিচের তীর বোতাম।'};
@@ -647,6 +649,7 @@ function onDown(e){
  if(!st.pages.length)return;const ni=+e.currentTarget.dataset.i;if(ni!==st.cur){const old=st.cur;setCur(ni);st.flash=null;drawPage(old);}
  const p=pt(e);
  st.drag={sx:p.x,sy:p.y,moved:false,box:null,obj:null};st.flash=null;
+ if(st.mode==='crop'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}return;}
  if(st.mode==='copy'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}return;}
  if(st.mode==='excel'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}const x=cur().xl;if(x){const k=x.cols.findIndex(c=>Math.abs(c.x-p.x)<6/st.S);if(k>0&&k<x.cols.length-1)st.drag.xcol=k;}return;}
  if(st.mode==='draw'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}pushUndo();
@@ -671,13 +674,14 @@ function onMove(e){
   if(o.k==='pen'){const l=o.pts[o.pts.length-1];if(Math.hypot(rel.x-l.x,rel.y-l.y)>0.8)o.pts.push(rel);}else o.pts[1]=rel;draw();return;}
  if(d.rs){const k=d.rs.h/d.rs.w;const nw=Math.max(15,Math.min(500,d.rs.w+(p.x-d.sx)));d.rs.o.w=nw;d.rs.o.h=nw*k;syncPanel();draw();return;}
  if(d.img){d.obj.x=d.ox+(p.x-d.sx);d.obj.y=d.oy+(p.y-d.sy);draw();return;}
- if(st.mode==='erase'||st.mode==='sample'||st.mode==='copy'){if(d.moved){d.box=norm(d.sx,d.sy,p.x,p.y);draw();}}
+ if(st.mode==='erase'||st.mode==='sample'||st.mode==='copy'||st.mode==='crop'){if(d.moved){d.box=norm(d.sx,d.sy,p.x,p.y);draw();}}
  else if(st.mode==='move'&&d.obj){d.obj.x=d.ox+(p.x-d.sx);d.obj.y=d.oy+(p.y-d.sy);draw();}
 }
 function onUp(e){
  if(+e.currentTarget.dataset.i!==st.cur)return;
  const d=st.drag;st.drag=null;if(!d)return;const p=pt(e);
  if(st.mode==='excel'){xlClick(d,p);return;}
+ if(st.mode==='crop'){if(d.moved&&d.box&&d.box.w>4&&d.box.h>4)cropPart(d.box);else hint('যে অংশ নেবেন তার চারদিকে টেনে বাক্স করুন।');draw();return;}
  if(st.mode==='copy'){if(d.moved&&d.box&&d.box.w>2&&d.box.h>2)copyStyle(d.box);else hint('লেখার চারদিকে টেনে একটা বাক্স করুন।');draw();return;}
  if(d.shape){if(!d.moved){st.objs=st.objs.filter(x=>x!==d.shape);st.undo.pop();hint('আঁকতে হলে চেপে ধরে টানুন।');}draw();return;}
  if(d.rs||d.img){syncPanel();draw();return;}
@@ -1103,6 +1107,20 @@ document.querySelectorAll('header .seg button').forEach(b=>b.onclick=()=>{
 let bwT;$('#bwcut').oninput=e=>{st.bw.cut=+e.target.value;$('#bwv').textContent=e.target.value;clearTimeout(bwT);bwT=setTimeout(refreshBw,300);};
 
 /* ---------- signature / picture ---------- */
+async function cropPart(box){
+ const pg=cur();hint('কেটে নেওয়া হচ্ছে…');
+ try{let src,k;
+  if(pg.kind==='pdf'){k=Math.min(400/72,Math.sqrt(14e6/(pg.w*pg.h)));src=await renderPdf(pg,k);}
+  else{src=pg.orig;k=src.width/pg.w;}
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(box.w*k));c.height=Math.max(1,Math.round(box.h*k));
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(src,box.x*k,box.y*k,box.w*k,box.h*k,0,0,c.width,c.height);
+  setMode('move');openInsCanvas(c,'sig');
+  hint('কাটা অংশ খোলা হলো। "কাগজের পেছনটা সরিয়ে দিন" টিক থাকলে শুধু কালি থাকবে। লোগো বা ছবি হলে টিক তুলে দিন।');
+ }catch(e){hint('কাটা গেল না: '+(e&&e.message||e));}
+}
+function openInsCanvas(c,mode){st.ins=c;
+ st.insMode=mode;$('#sigtitle').textContent=mode==='sig'?'সই বসান':'ছবি বসান';$('#sigrm').checked=mode==='sig';$('#keeprow').hidden=mode!=='sig';$('#signame').value='';$('#sigsdlg').hidden=true;
+ $('#sig').hidden=false;sigPreview();}
 async function openIns(f,mode){
  if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}
  try{st.ins=await fileCanvas(f);}catch(err){hint('ছবিটা খোলা গেল না।');return;}
