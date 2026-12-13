@@ -93,6 +93,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-m="text">লিখুন</button>
   <button data-m="draw">আঁকুন</button>
   <button data-m="move">সরান</button>
+  <button id="bfit">মিলিয়ে দিন</button>
   <button data-m="excel">PDF → Excel</button>
   <button id="bsig">সই বসান</button>
   <button data-m="crop">অংশ কেটে নিন</button>
@@ -824,13 +825,14 @@ function inkGrid(c,Gw,Gh){
 }
 function iou(a,b){let i=0,u=0;for(let k=0;k<a.length;k++){const x=a[k],y=b[k];if(x&&y)i++;if(x||y)u++;}return u?i/u:0;}
 async function bestFont(pg,info,text){
+ try{await document.fonts.ready;}catch(e){}
  await Promise.all(LATIN.flatMap(f=>[document.fonts.load(`400 20px "${f}"`,text),document.fonts.load(`700 20px "${f}"`,text)])).catch(()=>{});
  let best=null;const r=info.r;
  const tg=inkGrid(cropBase(pg,info.rect,1),Math.min(400,Math.max(60,Math.round(text.length*16))),40);
  for(const f of LATIN){const m=matchWeight({font:f,size:12,color:info.color,sx:1},info.swPt,info.hPt,r,text);
   for(const bold of [m.bold,!m.bold]){const bm=bold===m.bold?m:{...m,size:Math.max(4,r2(12*info.hPt/Math.max(0.1,synth({font:f,size:12,bold,stroke:0,sx:1},r,text).h)))};const o={font:f,size:bm.size,bold,stroke:bold===m.bold?m.stroke:0,sx:1};
    const cg=textCanvas(o,r,text);const iw=synth(o,r,text).iw;const ratio=info.inkW/Math.max(0.1,iw);
-   let sc=-Math.abs(Math.log(ratio))*0.6;
+   let sc=-Math.abs(Math.log(ratio))*2.5;
    if(tg){const gg=inkGrid(cg,Math.min(400,Math.max(60,Math.round(text.length*16))),40);if(gg)sc+=iou(tg.m,gg.m)*2;}
    if(Math.abs(Math.log(ratio))>Math.log(1.18))sc-=0.5;
    if(!best||sc>best.sc)best={sc,f,m:{...m,size:bm.size,bold,stroke:o.stroke},ratio};}}
@@ -856,24 +858,34 @@ async function refineOcr(t,info,msg0){
 
 /* ---------- copy style from another text ---------- */
 let copyBack='text';
+$('#bfit').onclick=()=>{if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}st.copyT=null;copyBack=st.mode==='copy'?copyBack:st.mode;setMode('copy');hint('মিলিয়ে দিন: নিজের বসানো লেখা আর তার পাশের আসল লেখা, দুটো একসঙ্গে ঘিরে টেনে বাক্স করুন। আপনার লেখা পাশের লেখার মতো হয়ে যাবে।');};
 $('#cpst').onclick=()=>{const o=sel();if(!o||o.t!=='text'){hint('আগে যে লেখাটা বদলাবেন সেটা বাছাই করুন।');return;}st.copyT=o.id;copyBack=st.mode==='copy'?copyBack:st.mode;setMode('copy');};
 async function copyStyle(box){
- const t=st.objs.find(o=>o.id===st.copyT);const back=()=>{setMode(copyBack||'text');if(t){st.sel=t.id;syncPanel();draw(true);}};
- if(!t){back();return;}
  const pg=cur();
+ let ts=st.objs.filter(o=>o.t==='text'&&!o.deco&&o.page===st.cur&&overlap(bbox(o),box)>0.3*bbox(o).w*bbox(o).h);
+ const t0=st.objs.find(o=>o.id===st.copyT);if(!ts.length&&t0)ts=[t0];
+ const back=()=>{setMode(copyBack||'text');const s0=ts[0];if(s0){st.sel=s0.id;syncPanel();}draw(true);};
+ if(!ts.length){hint('বাক্সের ভেতরে আপনার বসানো কোনো লেখা পাওয়া গেল না। নিজের লেখা আর পাশের আসল লেখা, দুটোই ঘিরে বাক্স টানুন।');back();return;}
+ const sameLine=(t,base,size)=>Math.abs(t.y-base)<size*0.6;
  const its=(pg.items||[]).filter(it=>overlap(itemBox(it),box)>0.3*it.w*it.size).sort((a,b)=>b.size-a.size);
- if(its.length){const it=its[0],ink=inkInfo(itemBox(it));pushUndo();
-  Object.assign(t,{font:it.font,size:Math.round(it.size*10)/10,bold:it.bold,stroke:0,sx:1,sy:1,color:ink?ink.color:t.color});loadFont(t);back();
-  hint(`স্টাইল নেওয়া হলো: ${fontLabel(t.font)}${t.bold?' Bold':''}, সাইজ ${t.size} pt, কালি ${t.color.toUpperCase()}।`);return;}
+ if(its.length){const it=its[0],ink=inkInfo(itemBox(it));pushUndo();let al=0;
+  for(const t of ts){Object.assign(t,{font:it.font,size:Math.round(it.size*10)/10,bold:it.bold,stroke:0,sx:1,sy:1,color:ink?ink.color:t.color});
+   const nb=its.find(i=>sameLine(t,i.y,i.size));if(nb){t.y=nb.y;al++;}loadFont(t);}
+  back();hint(`মিলিয়ে দেওয়া হলো (${ts.length}টা লেখা): ${fontLabel(it.font)}${it.bold?' Bold':''}, সাইজ ${Math.round(it.size*10)/10} pt, কালি ${(ink?ink.color:'').toUpperCase()}।${al?` ${al}টা লেখা পাশের লেখার লাইনে সোজা করা হলো।`:''}`);return;}
  const m=measureBox(box);
- if(!m.ocr){hint('বাক্সের ভেতরে লেখা পাওয়া গেল না। লেখার উপর বাক্স টানুন।');back();return;}
- pushUndo();Object.assign(t,{size:m.size,bold:m.bold,stroke:m.stroke||0,sx:1,sy:1,color:m.color});draw(true);
- hint('নমুনা লেখাটা পড়া হচ্ছে, ফন্ট মেলানো হচ্ছে…');
+ if(!m.ocr){hint('বাক্সের ভেতরে আসল লেখা পাওয়া গেল না। পাশের আসল লেখাটাও বাক্সে ধরুন।');back();return;}
+ pushUndo();for(const t of ts)Object.assign(t,{size:m.size,bold:m.bold,stroke:m.stroke||0,sx:1,sy:1,color:m.color});draw(true);
+ hint('পাশের লেখাটা পড়া হচ্ছে, ফন্ট মেলানো হচ্ছে…');
  let text='';try{text=await ocrRect(pg,m.ocr);}catch(e){}
- if(text&&/[A-Za-z0-9]/.test(text)){const b=await bestFont(pg,m.ocr,text);
-  Object.assign(t,{font:b.f,size:b.m.size,bold:b.m.bold,stroke:b.m.stroke});loadFont(t);back();
-  hint(`"${text}"-এর মতো করা হলো: ${fontLabel(b.f)}${b.m.bold?' Bold':''}, সাইজ ${b.m.size} pt, মোটা ${b.m.stroke}, কালি ${t.color.toUpperCase()}। দরকারে নিচে সামান্য বদলে নিন।`);}
- else{back();hint(`সাইজ ${t.size} pt আর কালি মেলানো হলো। নমুনাটা পড়া গেল না, তাই ফন্ট নিচে থেকে মিলিয়ে বেছে নিন।`);}
+ let msg;
+ if(text&&/[A-Za-z0-9]/.test(text)){const b=await bestFont(pg,m.ocr,text);const sx=Math.round(Math.max(0.75,Math.min(1.3,b.ratio))*100)/100;
+  const capH=synth({font:b.f,size:b.m.size,bold:b.m.bold,stroke:b.m.stroke,sx:1},m.ocr.r,'HEN40').h;
+  for(const t of ts)Object.assign(t,{font:b.f,size:b.m.size,bold:b.m.bold,stroke:b.m.stroke,sx});
+  msg=`"${text}"-এর মতো করা হলো (${ts.length}টা লেখা): ${fontLabel(b.f)}${b.m.bold?' Bold':''}, সাইজ ${b.m.size} pt, মোটা ${b.m.stroke}, চওড়া ${Math.round(sx*100)}%, কালি ${m.color.toUpperCase()}।`;
+  void capH;}
+ else msg=`সাইজ ${m.size} pt, মোটা আর কালি মেলানো হলো। পাশের লেখাটা পড়া গেল না, তাই ফন্ট নিচে থেকে বেছে নিন।`;
+ let al=0;for(const t of ts){if(sameLine(t,m.y,m.size)){t.y=m.y;al++;}loadFont(t);}
+ back();hint(msg+(al?` ${al}টা লেখা পাশের লেখার লাইনে সোজা করা হলো।`:''));
 }
 
 /* ---------- write text ---------- */
