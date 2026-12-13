@@ -882,12 +882,18 @@ document.querySelectorAll('#algn button').forEach(b=>b.onclick=()=>{const o=sel(
  const W=textW(o),left=o.x+alignOff(o.align,W);o.align=b.dataset.a;o.x=left-alignOff(o.align,W);st.style.align=o.align;syncPanel();draw();});
 function nudge(dx,dy){const o=sel();if(!o){hint('আগে কোনো লেখা বা বাক্স বাছাই করুন।');return;}pushUndo();o.x+=dx;o.y+=dy;draw();}
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const s=0.25,n=b.dataset.n;nudge(n==='l'?-s:n==='r'?s:0,n==='u'?-s:n==='d'?s:0);});
-const adjT=f=>{const o=sel();if(!o||o.t!=='text')return;pushUndo();f(o);Object.assign(st.style,{stroke:o.stroke,sx:o.sx});syncPanel();draw();};
+const adjT=f=>{const o=sel();if(!o||o.t!=='text')return;pushUndo();f(o);Object.assign(st.style,{stroke:o.stroke,sx:o.sx,bold:o.bold});loadFont(o);syncPanel();draw();};
 $('#km').onclick=()=>adjT(o=>o.stroke=Math.max(0,Math.round(((o.stroke||0)-0.1)*10)/10));
-$('#kp').onclick=()=>adjT(o=>o.stroke=Math.min(100,Math.round(((o.stroke||0)+0.1)*10)/10));
+function setStroke(o,v){
+ v=Math.max(0,Math.min(100,Math.round(v*10)/10));
+ if(!o.bold&&v>o.size*0.04){o.bold=true;v=Math.max(0,Math.round((v-o.size*0.05)*10)/10);setTimeout(()=>hint('আগে Bold চালু করা হলো, তাতে সংখ্যার ভেতরের ফাঁকা থাকে। আরও মোটা লাগলে আবার + চাপুন।'),0);}
+ o.stroke=v;
+ if(v>o.size*0.09)setTimeout(()=>hint(`সাবধান: মোটা ${v} এই সাইজের (${o.size} pt) লেখার জন্য বেশি। 0, 6, 8, 9-এর ভেতরের ফাঁকা ভরে কালো হয়ে যেতে পারে। লেখা ছোট লাগলে মোটা না বাড়িয়ে উপরের সাইজ + চাপুন।`),0);
+}
+$('#kp').onclick=()=>adjT(o=>setStroke(o,(o.stroke||0)+0.1));
 $('#xm').onclick=()=>adjT(o=>o.sx=Math.max(0.1,Math.round(((o.sx||1)-0.03)*100)/100));
 $('#xp').onclick=()=>adjT(o=>o.sx=Math.min(50,Math.round(((o.sx||1)+0.03)*100)/100));
-$('#kv').onchange=()=>{const v=parseFloat($('#kv').value);if(v>=0&&v<=100)adjT(o=>o.stroke=Math.round(v*10)/10);else syncPanel();};
+$('#kv').onchange=()=>{const v=parseFloat($('#kv').value);if(v>=0&&v<=100)adjT(o=>setStroke(o,v));else syncPanel();};
 $('#xv').onchange=()=>{const v=parseFloat($('#xv').value);if(v>=10&&v<=5000)adjT(o=>o.sx=Math.round(v)/100);else syncPanel();};
 $('#imgm').onclick=()=>{const o=sel();if(o&&o.t==='img')imgW(o.w*0.92);};
 $('#imgp').onclick=()=>{const o=sel();if(o&&o.t==='img')imgW(o.w*1.08);};
