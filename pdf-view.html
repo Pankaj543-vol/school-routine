@@ -101,6 +101,8 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button id="bdeco">সব পাতায় লেখা</button>
   <button id="bform" hidden>ফর্ম পূরণ</button>
   <label class="open">দুটো PDF মেলান<input id="cmpfile" type="file" accept="application/pdf,image/*"></label>
+  <button id="wsave">কাজ রাখুন</button>
+  <button id="wlist">রাখা কাজ</button>
   <button id="undo">আগের অবস্থায়</button>
   <button id="cmp">আসল দেখুন</button>
 </div>
@@ -240,6 +242,12 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <div class="row"><button id="xlsave2" class="pri">Excel সেভ</button><button id="xlno">বন্ধ</button></div>
 </div></div>
 <style>#xlview table{border-collapse:collapse;font:13px Arial,sans-serif;background:#fff;color:#111}#xlview td{border:1px solid #bbb;padding:2px 5px;white-space:pre-wrap;vertical-align:middle}#xlview td.n{text-align:right}#xlview td.s{background:#fff3cd}#xlview th{background:#eee;color:#555;font-weight:400;border:1px solid #ccc;padding:2px 5px}#xlview h4{margin:12px 0 4px}</style>
+<div id="wdlg" class="ov" hidden><div class="card">
+  <h3>রাখা কাজ</h3>
+  <div class="note">এখানে রাখা কাজ খুললে সব এডিট আগের মতো ফিরে আসবে, আবার এডিট করা যাবে। কাজগুলো এই ল্যাপটপের এই ব্রাউজারেই থাকে, অন্য ফোন বা কম্পিউটারে দেখা যাবে না।</div>
+  <div id="wl" style="display:grid;gap:8px"></div>
+  <div class="row"><button id="wno" class="pri">বন্ধ</button></div>
+</div></div>
 <div id="askdlg" class="ov" hidden><div class="card">
   <h3 id="asktitle"></h3>
   <input id="askin" type="password" autocomplete="off">
@@ -315,14 +323,19 @@ function mkPdfPage(src,p,addRot){const rot=(((p.rotate||0)+addRot)%360+360)%360;
  return{kind:'pdf',src,p,addRot,rot,vp,w:vp.width,h:vp.height,base:null,rs:0,items:null,busy:null,fields:[]};}
 function mkCanvasPage(kind,c,w){w=w||595.28;const pg={kind,orig:c,w,h:w*c.height/c.width,base:c,rs:c.width/w,items:[],rot:0};if(st.bw.on)applyBw(pg);return pg;}
 function blankCanvas(){const c=document.createElement('canvas');c.width=1191;c.height=1684;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);return c;}
-async function addPdf(buf){
+async function pageFields(p){try{const an=await p.getAnnotations();return an.filter(a=>a.subtype==='Widget'&&(a.fieldType==='Tx'||(a.fieldType==='Btn'&&a.checkBox))).map(a=>({name:a.fieldName||('field'+a.id),type:a.fieldType==='Tx'?'text':'check',rect:a.rect,value:a.fieldValue}));}catch(e){return[];}}
+async function openPdfDoc(buf){
  let pw,doc;
  for(;;){try{doc=await pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0)),password:pw}).promise;break;}
   catch(e){if(e&&e.name==='PasswordException'){const v=await askText(e.code===2?'পাসওয়ার্ড ভুল হয়েছে। আবার লিখুন:':'এই PDF-এ পাসওয়ার্ড আছে। পাসওয়ার্ড লিখুন:');if(v===null)throw new Error('পাসওয়ার্ড ছাড়া খোলা যায় না');pw=v;}else throw e;}}
+ return{doc,pw};
+}
+async function addPdf(buf){
+ const{doc,pw}=await openPdfDoc(buf);
  const src={kind:'pdf',bytes:buf.slice(0),pdf:doc,pw};st.srcs.push(src);
  for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const pg=mkPdfPage(src,p,0);
-  try{const an=await p.getAnnotations();pg.fields=an.filter(a=>a.subtype==='Widget'&&(a.fieldType==='Tx'||(a.fieldType==='Btn'&&a.checkBox))).map(a=>({name:a.fieldName||('field'+a.id),type:a.fieldType==='Tx'?'text':'check',rect:a.rect,value:a.fieldValue}));}catch(e){}
-  st.pages.push(pg);}
+  pg.fields=await pageFields(p);st.pages.push(pg);}
+ return src;
 }
 async function fileCanvas(f){
  const url=URL.createObjectURL(f);const img=new Image();img.src=url;await img.decode();
@@ -343,7 +356,7 @@ $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
 async function openFile(f){
  hint('খোলা হচ্ছে…');
  st.name=f.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N} ._-]/gu,'_')||'file';
- st.objs=[];st.undo=[];st.sel=null;st.cur=0;st.zoom=1;st.pages=[];st.srcs=[];st.flash=null;
+ st.objs=[];st.undo=[];st.sel=null;st.cur=0;st.zoom=1;st.pages=[];st.srcs=[];st.flash=null;st.workId=null;
  try{await addFile(f);}catch(err){hint('ফাইলটা খোলা গেল না: '+(err&&err.message||err));return;}
  $('#empty').hidden=true;buildCanvases();$('#bform').hidden=!allFields().length;
  st.mode='text';syncPanel();await show();setMode('text');
@@ -1361,6 +1374,53 @@ async function saveExcel(){
  }catch(e){hint('Excel বানাতে সমস্যা: '+(e&&e.message||e));}
 }
 $('#xlsave').onclick=saveExcel;$('#xlsave2').onclick=saveExcel;
+
+/* ---------- saved work (kept in this browser) ---------- */
+function wdb(){return new Promise((res,rej)=>{const q=indexedDB.open('pdf-edit-work',1);q.onupgradeneeded=()=>q.result.createObjectStore('works',{keyPath:'id'});q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
+async function wtx(mode,fn){const db=await wdb();return new Promise((res,rej)=>{const t=db.transaction('works',mode),o=t.objectStore('works');const r=fn(o);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);});}
+const cBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+async function blobCanvas(b){const bm=await createImageBitmap(b);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return c;}
+$('#wsave').onclick=async()=>{
+ if(!st.pages.length){hint('আগে একটা PDF বা ছবি খুলুন।');return;}
+ try{hint('কাজ রাখা হচ্ছে…');
+  const used=new Set(st.objs.filter(o=>o.img).map(o=>o.img));const imgs={};for(const k of used)if(st.imgs[k])imgs[k]=await cBlob(st.imgs[k]);
+  const pages=[];for(const pg of st.pages)pages.push(pg.kind==='pdf'?{kind:'pdf',s:st.srcs.indexOf(pg.src),n:pg.p.pageNumber,addRot:pg.addRot}:{kind:pg.kind,w:pg.w,img:await cBlob(pg.orig)});
+  const rec={id:st.workId||Date.now(),name:st.name,when:Date.now(),srcs:st.srcs.map(x=>({bytes:new Blob([x.bytes]),pw:!!x.pw})),pages,objs:st.objs,imgs,deco:st.deco,bw:st.bw,style:st.style,nid:st.nid,np:st.pages.length};
+  await wtx('readwrite',o=>o.put(rec));st.workId=rec.id;
+  hint(`কাজ রাখা হলো: "${st.name}" (${st.pages.length} পাতা, ${st.objs.length}টা এডিট)। পরে "রাখা কাজ" থেকে খুলে আবার এডিট করতে পারবেন।`);
+ }catch(e){hint('কাজ রাখা গেল না: '+(e&&e.message||e)+'। এই পাতাটা github লিঙ্কে খুলে চেষ্টা করুন।');}
+};
+async function showWorks(){
+ const box=$('#wl');box.textContent='';let list=[];
+ try{list=await wtx('readonly',o=>o.getAll())||[];}catch(e){box.textContent='রাখা কাজ পড়া গেল না।';return;}
+ list.sort((a,b)=>b.when-a.when);
+ if(!list.length){box.textContent='এখনো কোনো কাজ রাখা হয়নি। এডিট করে উপরের "কাজ রাখুন" চাপুন।';return;}
+ for(const w of list){const d=document.createElement('div');d.className='row';d.style.cssText='border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg)';
+  const t=document.createElement('div');t.style.flex='1';const dt=new Date(w.when);
+  t.textContent=`${w.name} — ${w.np||w.pages.length} পাতা, ${w.objs.length}টা এডিট — ${String(dt.getDate()).padStart(2,'0')}-${String(dt.getMonth()+1).padStart(2,'0')}-${dt.getFullYear()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+  const ob=document.createElement('button');ob.className='pri';ob.textContent='খুলুন';ob.onclick=()=>openWork(w);
+  const db=document.createElement('button');db.textContent='মুছুন';db.style.color='var(--red)';db.style.borderColor='var(--red)';
+  db.onclick=async()=>{if(db.dataset.sure!=='1'){db.dataset.sure='1';db.textContent='সত্যি মুছবেন?';return;}
+   await wtx('readwrite',o=>o.delete(w.id));if(st.workId===w.id)st.workId=null;hint(`"${w.name}" মুছে দেওয়া হলো।`);showWorks();};
+  d.append(t,ob,db);box.appendChild(d);}
+}
+$('#wlist').onclick=()=>{showWorks();$('#wdlg').hidden=false;};
+$('#wno').onclick=()=>{$('#wdlg').hidden=true;};
+async function openWork(w){
+ $('#wdlg').hidden=true;hint('রাখা কাজ খোলা হচ্ছে…');
+ try{
+  const srcs=[];for(const x of w.srcs){const buf=await x.bytes.arrayBuffer();const{doc,pw}=await openPdfDoc(buf);srcs.push({kind:'pdf',bytes:buf,pdf:doc,pw});}
+  const pages=[];for(const q of w.pages){
+   if(q.kind==='pdf'){const src=srcs[q.s];const p=await src.pdf.getPage(q.n);const pg=mkPdfPage(src,p,q.addRot||0);pg.fields=await pageFields(p);pages.push(pg);}
+   else pages.push(mkCanvasPage(q.kind,await blobCanvas(q.img),q.w));}
+  const imgs={};for(const[k,b]of Object.entries(w.imgs||{}))imgs[k]=await blobCanvas(b);
+  Object.assign(st,{srcs,pages,objs:w.objs,imgs,deco:w.deco||st.deco,style:w.style||st.style,nid:w.nid||st.nid,name:w.name,workId:w.id,undo:[],sel:null,cur:0,zoom:1,flash:null});
+  const bw=!!(w.bw&&w.bw.on);st.bw={on:bw,cut:(w.bw&&w.bw.cut)||50};document.querySelectorAll('header .seg button').forEach(x=>x.classList.toggle('on',(x.dataset.c==='bw')===bw));$('#bwbar').hidden=!bw;$('#bwcut').value=st.bw.cut;
+  st.pages.forEach(pg=>{if(pg.kind!=='pdf')applyBw(pg);});
+  $('#empty').hidden=true;buildCanvases();$('#bform').hidden=!allFields().length;syncPanel();await show();setMode('text');
+  hint(`"${w.name}" খোলা হলো, ${w.objs.length}টা এডিট সহ। আরও এডিট করে আবার "কাজ রাখুন" চাপলে এই কাজটাই নতুন করে রাখা হবে।`);
+ }catch(e){hint('রাখা কাজ খোলা গেল না: '+(e&&e.message||e));}
+}
 
 syncPanel();
 try{Promise.all(FONTS.map(f=>document.fonts.load(`400 20px "${f[0]}"`,'Aaঅআ'))).then(()=>draw(true),()=>{});}catch(e){}
