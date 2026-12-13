@@ -93,6 +93,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-m="text">লিখুন</button>
   <button data-m="draw">আঁকুন</button>
   <button data-m="move">সরান</button>
+  <button data-m="excel">PDF → Excel</button>
   <label class="open">সই বসান<input id="sigfile" type="file" accept="image/*"></label>
   <label class="open">ছবি বসান<input id="imgfile" type="file" accept="image/*"></label>
   <button id="bstamp">স্ট্যাম্প</button>
@@ -107,6 +108,12 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <button data-k="hl">হাইলাইট</button><button data-k="ul">নিচে দাগ</button><button data-k="st">কেটে দিন</button><button data-k="ar">তীর</button><button data-k="bx">বাক্স</button><button data-k="ov">গোল</button><button data-k="pen">কলম</button>
   <input id="dcol" type="color" value="#ffeb3b" aria-label="দাগের রং" style="width:44px;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px">
   <label>মোটা <select id="dlw"><option value="0.75">সরু</option><option value="1.5" selected>মাঝারি</option><option value="3">মোটা</option><option value="5">খুব মোটা</option></select></label>
+</div>
+<div class="bar2" id="xlbar" hidden>
+  <span id="xlinfo" style="font-weight:500"></span>
+  <label class="chk"><input type="radio" name="xs" value="one" checked> সব পাতা এক শিটে</label>
+  <label class="chk"><input type="radio" name="xs" value="each"> প্রতি পাতা আলাদা শিটে</label>
+  <button id="xlprev">দেখে নিন</button><button id="xlsave" class="pri">Excel সেভ</button>
 </div>
 <div id="hint">শুরু করতে উপরে "PDF / ছবি খুলুন" চাপুন।</div></div>
 <div class="pbar">
@@ -226,6 +233,13 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <div class="row"><button id="frmdo" class="pri">বসান</button><button id="frmno">বন্ধ</button></div>
 </div></div>
 
+<div id="xldlg" class="ov" hidden><div class="card wide">
+  <h3>Excel-এ দেখতে এমন হবে</h3>
+  <div class="note">হলুদ ঘর = পড়তে সন্দেহ আছে, Excel-এও হলুদ থাকবে, একবার মিলিয়ে নিন।</div>
+  <div id="xlview" style="overflow:auto"></div>
+  <div class="row"><button id="xlsave2" class="pri">Excel সেভ</button><button id="xlno">বন্ধ</button></div>
+</div></div>
+<style>#xlview table{border-collapse:collapse;font:13px Arial,sans-serif;background:#fff;color:#111}#xlview td{border:1px solid #bbb;padding:2px 5px;white-space:pre-wrap;vertical-align:middle}#xlview td.n{text-align:right}#xlview td.s{background:#fff3cd}#xlview th{background:#eee;color:#555;font-weight:400;border:1px solid #ccc;padding:2px 5px}#xlview h4{margin:12px 0 4px}</style>
 <div id="askdlg" class="ov" hidden><div class="card">
   <h3 id="asktitle"></h3>
   <input id="askin" type="password" autocomplete="off">
@@ -248,8 +262,8 @@ let cv=null;const wrap=$('#wrap'),tx=$('#tx'),fn=$('#fn'),sz=$('#sz'),co=$('#co'
 const LH=1.2;
 const SITE=/github\.io$|^localhost$|^127\./.test(location.hostname);
 const abs=p=>new URL(p,location.href).href;
-const LIB=SITE?{worker:'pdfview-lib/pdf.worker.min.js',jszip:abs('pdfview-lib/jszip.min.js'),tess:abs('pdfview-lib/tess/tesseract.min.js'),tworker:abs('pdfview-lib/tess/worker.min.js'),tcore:abs('pdfview-lib/tess/'),tlang:abs('pdfview-lib/tess/')}
- :{worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',jszip:'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',tess:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',tworker:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',tcore:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/',tlang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/'};
+const LIB=SITE?{worker:'pdfview-lib/pdf.worker.min.js',jszip:abs('pdfview-lib/jszip.min.js'),tess:abs('pdfview-lib/tess/tesseract.min.js'),tworker:abs('pdfview-lib/tess/worker.min.js'),tcore:abs('pdfview-lib/tess/'),tlang:abs('pdfview-lib/tess/'),exceljs:abs('pdfview-lib/exceljs.min.js')}
+ :{worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',jszip:'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',tess:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',tworker:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',tcore:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/',tlang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int/',exceljs:'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'};
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc=LIB.worker;
 const FONTS=[
  ['Tinos','Times New Roman'],['Arimo','Arial / Helvetica'],['Carlito','Calibri'],['Caladea','Cambria'],
@@ -482,6 +496,7 @@ function drawPage(i){
  const k=pg.S*pg.dpr;g.setTransform(k,0,0,k,0,0);
  if(!st.hide){for(const o of st.objs)if(o.page===i)drawObj(g,o);for(const o of decoObjs(i))drawObj(g,o);}
  const lw=1/pg.S;g.lineWidth=lw;
+ if(st.mode==='excel'&&pg.xl)drawXl(g,pg,lw);
  if(st.mode==='text'&&!st.hide&&pg.items){g.strokeStyle='rgba(21,101,192,.35)';for(const it of pg.items){const b=itemBox(it);g.strokeRect(b.x,b.y,b.w,b.h);}}
  const s=sel();
  if(s&&s.page===i&&!st.hide){const b=bbox(s);g.save();g.lineWidth=1.5*lw;g.setLineDash([4*lw,3*lw]);g.strokeStyle='#1565c0';g.strokeRect(b.x-1,b.y-1,b.w+2,b.h+2);
@@ -580,10 +595,12 @@ const HINTS={
  sample:'পাশের কোনো লেখার উপর ক্লিক করুন, বা একটা শব্দের চারদিকে টেনে বাক্স করুন। তার সাইজ আর কালি নতুন লেখায় বসবে।',
  erase:'মুছুন: যে লেখাটা বদলাবেন তার উপর টেনে বাক্স করুন। মুছে গিয়ে ওই জায়গাতেই একই মাপের লেখার বাক্স আসবে।',
  draw:'আঁকুন: উপরের সারি থেকে হাইলাইট, দাগ, তীর, বাক্স, গোল বা কলম বেছে পাতার উপর টানুন।',
+ excel:'PDF → Excel: নীল ঘরগুলোই Excel-এর ঘর হবে। কলামের ভাগ ভুল হলে নীল খাড়া দাগ টেনে সরান। দাগে একবার ক্লিক করলে দাগ উঠে যায়, টেবিলের ফাঁকা জায়গায় ক্লিক করলে নতুন খাড়া দাগ বসে। লাল ঘর = পড়তে সন্দেহ।',
  move:'সরান: লেখা, ছবি বা দাগ টেনে সরান। অল্প সরাতে কিবোর্ডের তীর বা নিচের তীর বোতাম।'};
 function setMode(m){
  st.mode=m;document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
- $('#drawbar').hidden=m!=='draw';
+ $('#drawbar').hidden=m!=='draw';$('#xlbar').hidden=m!=='excel';
+ if(m==='excel')prepareExcel();
  for(const pg of st.pages)if(pg.cv){pg.cv.style.touchAction=(m==='view'||m==='text')?'pan-x pan-y pinch-zoom':'none';
  pg.cv.style.cursor=m==='text'?'text':m==='move'?'move':m==='view'?'default':'crosshair';}
  if(m==='text'){const pg=cur();hint(pg&&pg.items&&pg.items.length?'লিখুন: হালকা নীল দাগের পুরনো লেখায় ক্লিক করলে সেটা মুছে একই মাপে বদলানো যাবে। ফাঁকা জায়গায় ক্লিক করলে নতুন লেখা বসবে।':'লিখুন: যেখানে লিখবেন সেখানে ক্লিক করুন। পুরনো লেখা বদলাতে "মুছুন" দিয়ে তার উপর বাক্স টানুন।');}
@@ -602,6 +619,7 @@ function onDown(e){
  if(!st.pages.length)return;const ni=+e.currentTarget.dataset.i;if(ni!==st.cur){const old=st.cur;setCur(ni);st.flash=null;drawPage(old);}
  const p=pt(e);
  st.drag={sx:p.x,sy:p.y,moved:false,box:null,obj:null};st.flash=null;
+ if(st.mode==='excel'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}const x=cur().xl;if(x){const k=x.cols.findIndex(c=>Math.abs(c.x-p.x)<6/st.S);if(k>0&&k<x.cols.length-1)st.drag.xcol=k;}return;}
  if(st.mode==='draw'){e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}pushUndo();
   const o={id:st.nid++,t:'shape',k:st.draw.k,page:st.cur,x:p.x,y:p.y,pts:[{x:0,y:0},{x:0,y:0}],color:$('#dcol').value,lw:+$('#dlw').value};
   if(o.k==='pen')o.pts=[{x:0,y:0}];st.objs.push(o);st.drag.shape=o;return;}
@@ -619,6 +637,7 @@ function onMove(e){
  if(+e.currentTarget.dataset.i!==st.cur)return;
  const d=st.drag;if(!d)return;const p=pt(e);
  if(Math.hypot(p.x-d.sx,p.y-d.sy)>4/st.S)d.moved=true;
+ if(d.xcol!=null){const x=cur().xl,k=d.xcol;x.cols[k].x=Math.max(x.cols[k-1].x+2,Math.min(x.cols[k+1].x-2,p.x));x.cols[k].user=true;x.cells=cellsOf(cur());draw();return;}
  if(d.shape){const o=d.shape,rel={x:p.x-o.x,y:p.y-o.y};
   if(o.k==='pen'){const l=o.pts[o.pts.length-1];if(Math.hypot(rel.x-l.x,rel.y-l.y)>0.8)o.pts.push(rel);}else o.pts[1]=rel;draw();return;}
  if(d.rs){const k=d.rs.h/d.rs.w;const nw=Math.max(15,Math.min(500,d.rs.w+(p.x-d.sx)));d.rs.o.w=nw;d.rs.o.h=nw*k;syncPanel();draw();return;}
@@ -629,6 +648,7 @@ function onMove(e){
 function onUp(e){
  if(+e.currentTarget.dataset.i!==st.cur)return;
  const d=st.drag;st.drag=null;if(!d)return;const p=pt(e);
+ if(st.mode==='excel'){xlClick(d,p);return;}
  if(d.shape){if(!d.moved){st.objs=st.objs.filter(x=>x!==d.shape);st.undo.pop();hint('আঁকতে হলে চেপে ধরে টানুন।');}draw();return;}
  if(d.rs||d.img){syncPanel();draw();return;}
  if(st.mode==='view'){if(!d.moved)selectObj(hit(p));return;}
@@ -1167,6 +1187,178 @@ $('#cmpfile').addEventListener('change',async e=>{const f=e.target.files[0];e.ta
  }catch(err){$('#cmpinfo').textContent='মেলানো গেল না: '+(err&&err.message||err);}
 });
 $('#cmpno').onclick=()=>{$('#cmpdlg').hidden=true;};
+
+/* ---------- PDF → Excel ---------- */
+function mergeSeg(segs){
+ segs.sort((a,b)=>a.p-b.p||a.a-b.a);const out=[];
+ for(const s of segs){const m=out.find(m=>Math.abs(m.p-s.p)<2&&s.a<=m.b+2&&s.b>=m.a-2);if(m){m.p=(m.p*m.n+s.p)/(m.n+1);m.n++;m.a=Math.min(m.a,s.a);m.b=Math.max(m.b,s.b);}else out.push({p:s.p,a:s.a,b:s.b,n:1});}
+ return out;
+}
+function findLines(pg){
+ const c=pg.base,r=pg.rs,W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;
+ const step=Math.max(1,Math.floor(W*H/40000)),a=[];for(let i=0;i<W*H;i+=step)a.push(lum(d,i*4));a.sort((x,y)=>x-y);
+ const thr=Math.min(170,a[Math.floor(a.length*0.9)]-70),dark=new Uint8Array(W*H);for(let i=0;i<W*H;i++)dark[i]=lum(d,i*4)<thr?1:0;
+ const minL=Math.round(18*r),hs=[],vs=[];
+ for(let y=0;y<H;y++){let run=0;for(let x=0;x<=W;x++){if(x<W&&dark[y*W+x])run++;else{if(run>=minL)hs.push({p:y/r,a:(x-run)/r,b:x/r});run=0;}}}
+ for(let x=0;x<W;x++){let run=0;for(let y=0;y<=H;y++){if(y<H&&dark[y*W+x])run++;else{if(run>=minL)vs.push({p:x/r,a:(y-run)/r,b:y/r});run=0;}}}
+ return{h:mergeSeg(hs),v:mergeSeg(vs)};
+}
+function clusterPos(segs,minLen){const cl=[];for(const s of segs.filter(s=>s.b-s.a>=minLen).sort((a,b)=>a.p-b.p)){const c=cl.find(c=>Math.abs(c.p-s.p)<3);if(c){c.len+=s.b-s.a;}else cl.push({p:s.p,len:s.b-s.a});}return cl.map(c=>c.p);}
+function splitItem(it){
+ const parts=it.s.split(/(\s{2,})/);if(parts.length<2)return[it];
+ const tot=it.s.length,out=[];let pos=0;
+ for(const p of parts){if(p.trim()){const x0=it.x0+(it.x1-it.x0)*pos/tot,x1=it.x0+(it.x1-it.x0)*(pos+p.length)/tot;out.push({...it,s:p.trim(),x0,x1});}pos+=p.length;}
+ return out;
+}
+async function pageWords(pg,i){
+ if(pg.kind==='pdf'&&!pg.items)await loadItems(pg);
+ if(pg.items&&pg.items.length)return pg.items.flatMap(it=>splitItem({s:it.str,x0:it.x,x1:it.x+it.w,top:it.y-it.size*0.8,bot:it.y+it.size*0.2,base:it.y,size:it.size,bold:it.bold,susp:false}));
+ hint(`পাতা ${i+1}: স্ক্যান করা পাতা, লেখা পড়া হচ্ছে… (প্রথমবার একটু সময় লাগে)`);
+ const w=await getOcr();const sc=pg.rs<3?2:1;const c=document.createElement('canvas');c.width=Math.round(pg.base.width*sc);c.height=Math.round(pg.base.height*sc);c.getContext('2d').drawImage(pg.base,0,0,c.width,c.height);
+ const {data}=await w.recognize(c,{},{blocks:true,text:true});const k=c.width/pg.w;
+ return ocrWords(data).map(wd=>{const b=wd.bbox,t=String(wd.text||'').trim();return{s:t,x0:b.x0/k,x1:b.x1/k,top:b.y0/k,bot:b.y1/k,base:b.y1/k,size:(b.y1-b.y0)/k/0.72,bold:false,susp:(wd.confidence!=null&&wd.confidence<75)||/\d[A-Za-z]|[A-Za-z]\d/.test(t)&&!/^[A-Za-z]+\d+$/.test(t)};}).filter(x=>x.s);
+}
+function groupLines(items){
+ const ls=[];for(const it of items.slice().sort((a,b)=>a.base-b.base)){const l=ls[ls.length-1];if(l&&Math.abs(it.base-l.base)<Math.max(2,0.5*it.size))l.items.push(it);else ls.push({base:it.base,items:[it]});}
+ ls.forEach(l=>{l.items.sort((a,b)=>a.x0-b.x0);l.top=Math.min(...l.items.map(i=>i.top));l.bot=Math.max(...l.items.map(i=>i.bot));});return ls;
+}
+function layoutPage(pg,items,lines){
+ const xs=clusterPos(lines.v,12),ys=clusterPos(lines.h,12);
+ if(xs.length>=2&&ys.length>=2){
+  const X0=xs[0],X1=xs[xs.length-1],Y0=ys[0],Y1=ys[ys.length-1];
+  const inT=it=>{const cx=(it.x0+it.x1)/2,cy=(it.top+it.bot)/2;return cx>X0&&cx<X1&&cy>Y0&&cy<Y1;};
+  pg.xl={mode:'grid',cols:xs.map(x=>({x})),rows:ys,items:items.filter(inT),out:groupLines(items.filter(i=>!inT(i))),segV:lines.v,segH:lines.h};
+ }else{
+  const ls=groupLines(items);if(!ls.length){pg.xl=null;return;}
+  const rows=[ls[0].top-2];for(let k=1;k<ls.length;k++)rows.push((ls[k-1].bot+ls[k].top)/2);rows.push(ls[ls.length-1].bot+2);
+  const multi=ls.filter(l=>l.items.length>1).flatMap(l=>l.items),all=items;
+  const minX=Math.min(...all.map(i=>i.x0))-2,maxX=Math.max(...all.map(i=>i.x1))+2;
+  const iv=(multi.length?multi:all).map(i=>[i.x0,i.x1]).sort((a,b)=>a[0]-b[0]);const merged=[];for(const v of iv){const m=merged[merged.length-1];if(m&&v[0]<=m[1]+3)m[1]=Math.max(m[1],v[1]);else merged.push([v[0],v[1]]);}
+  const cols=[{x:minX}];for(let k=1;k<merged.length;k++)cols.push({x:(merged[k-1][1]+merged[k][0])/2});cols.push({x:maxX});
+  pg.xl={mode:'space',cols,rows,items,out:[],segV:[],segH:[]};
+ }
+ pg.xl.cells=cellsOf(pg);
+}
+function joinItems(its){
+ const ls=groupLines(its);return ls.map(l=>{let s='';l.items.forEach((it,k)=>{if(k){const g=it.x0-l.items[k-1].x1;s+=g>0.2*it.size?' ':'';}s+=it.s;});return s;}).join('\n');
+}
+function cellsOf(pg){
+ const x=pg.xl,C=x.cols.length-1,R=x.rows.length-1;const grid=[...Array(R)].map(()=>[...Array(C)].map(()=>[]));
+ for(const it of x.items){const cx=(it.x0+it.x1)/2,cy=(it.top+it.bot)/2;let c=x.cols.findIndex((v,k)=>k<C&&cx>=v.x&&cx<x.cols[k+1].x),r=x.rows.findIndex((v,k)=>k<R&&cy>=v&&cy<x.rows[k+1]);if(c<0||r<0)continue;grid[r][c].push(it);}
+ const cell=grid.map(row=>row.map(its=>({text:joinItems(its),bold:its.length>0&&its.every(i=>i.bold),susp:its.some(i=>i.susp)})));
+ const merges=[];
+ if(x.mode==='grid'){
+  const cov=(segs,p,a,b)=>{let s=0;for(const g of segs)if(Math.abs(g.p-p)<2.5)s+=Math.max(0,Math.min(b,g.b)-Math.max(a,g.a));return s/Math.max(0.1,b-a);};
+  const par=[...Array(R*C).keys()],f=i=>par[i]===i?i:(par[i]=f(par[i])),u=(a,b)=>{par[f(a)]=f(b);};
+  for(let r=0;r<R;r++)for(let k=1;k<C;k++){const col=x.cols[k];if(!col.user&&cov(x.segV,col.x,x.rows[r]+1,x.rows[r+1]-1)<0.5)u(r*C+k-1,r*C+k);}
+  for(let c=0;c<C;c++)for(let k=1;k<R;k++){if(cov(x.segH,x.rows[k],x.cols[c].x+1,x.cols[c+1].x-1)<0.5)u((k-1)*C+c,k*C+c);}
+  const gs={};for(let i=0;i<R*C;i++)(gs[f(i)]=gs[f(i)]||[]).push(i);
+  for(const g of Object.values(gs)){if(g.length<2)continue;const rs=g.map(i=>Math.floor(i/C)),cs=g.map(i=>i%C);const r1=Math.min(...rs),r2=Math.max(...rs),c1=Math.min(...cs),c2=Math.max(...cs);
+   if((r2-r1+1)*(c2-c1+1)!==g.length)continue;const txt=g.map(i=>cell[Math.floor(i/C)][i%C].text).filter(Boolean).join(' ');
+   g.forEach(i=>{const cl=cell[Math.floor(i/C)][i%C];cl.text='';});cell[r1][c1].text=txt;cell[r1][c1].susp=g.some(i=>cell[Math.floor(i/C)][i%C].susp);merges.push({r1,c1,r2,c2});}
+ }
+ return{R,C,cell,merges};
+}
+function toVal(t){
+ const s=String(t||'').trim();if(!s)return null;
+ const a=s.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+ if(/^[-+]?(\d{1,3}(,\d{2,3})+|\d+)(\.\d+)?$/.test(a)&&!(/^0\d/.test(a)&&!a.includes('.')))return Number(a.replace(/,/g,''));
+ return s;
+}
+let xlBusy=false;
+async function prepareExcel(){
+ if(xlBusy||!st.pages.length)return;xlBusy=true;
+ try{for(let i=0;i<st.pages.length;i++){const pg=st.pages[i];if(pg.xl!==undefined)continue;
+   hint(`পাতা ${i+1} / ${st.pages.length}: টেবিল খোঁজা হচ্ছে…`);await ensureBase(i,3.5);
+   const lines=findLines(pg);const items=await pageWords(pg,i);layoutPage(pg,items,lines);
+   if(pg.xl&&pg.xl.mode==='grid'&&!(pg.items&&pg.items.length)){pg.xl.items=await ocrCells(pg,i);pg.xl.cells=cellsOf(pg);}
+   drawPage(i);}
+  xlInfo();if(st.mode==='excel')hint(HINTS.excel);}
+ catch(e){hint('টেবিল বোঝা গেল না: '+(e&&e.message||e)+(SITE?'':' (স্ক্যান করা পাতার লেখা পড়া শুধু github লিঙ্কে চলে)'));}
+ xlBusy=false;
+}
+async function ocrCells(pg,pi){
+ const x=pg.xl,w=await getOcr();const t0=cellsOf({xl:{...x,items:[]}});const skip=new Set();
+ for(const m of t0.merges)for(let r=m.r1;r<=m.r2;r++)for(let c=m.c1;c<=m.c2;c++)if(r!==m.r1||c!==m.c1)skip.add(r+','+c);
+ const regs=[];for(let r=0;r<t0.R;r++)for(let c=0;c<t0.C;c++){if(skip.has(r+','+c))continue;const m=t0.merges.find(m=>m.r1===r&&m.c1===c)||{r2:r,c2:c};regs.push({X0:x.cols[c].x,X1:x.cols[m.c2+1].x,Y0:x.rows[r],Y1:x.rows[m.r2+1]});}
+ await w.setParameters({tessedit_pageseg_mode:'6'});const out=[];let n=0;
+ try{for(const g of regs){n++;if(n%10===1)hint(`পাতা ${pi+1}: ঘর ধরে ধরে লেখা পড়া হচ্ছে… ${n} / ${regs.length}`);
+  const ins=Math.min(2.5,(g.Y1-g.Y0)*0.15),rect={x:g.X0+ins,y:g.Y0+ins,w:g.X1-g.X0-2*ins,h:g.Y1-g.Y0-2*ins};if(rect.w<2||rect.h<2)continue;
+  const raw=cropBase(pg,rect,1),rd=raw.getContext('2d').getImageData(0,0,raw.width,raw.height).data;let ink=0;
+  const ls=[];for(let k=0;k<rd.length;k+=4)ls.push(lum(rd,k));const srt=ls.slice().sort((a,b)=>a-b),bg=srt[Math.floor(srt.length*0.9)];for(const l of ls)if(l<bg-80)ink++;
+  if(ink<6)continue;
+  const sc=Math.max(1,Math.min(4,46/(Math.min(rect.h,30)*pg.rs)));const pad=12,c=document.createElement('canvas');c.width=Math.round(raw.width*sc)+2*pad;c.height=Math.round(raw.height*sc)+2*pad;
+  const gg=c.getContext('2d');gg.fillStyle='#fff';gg.fillRect(0,0,c.width,c.height);gg.imageSmoothingQuality='high';gg.drawImage(raw,pad,pad,c.width-2*pad,c.height-2*pad);
+  const {data}=await w.recognize(c);const txt=(data.text||'').split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');if(!txt)continue;
+  const conf=data.confidence==null?100:data.confidence;
+  out.push({s:txt,x0:g.X0+1,x1:g.X1-1,top:g.Y0+1,bot:g.Y1-1,base:g.Y1-1,size:Math.max(4,(g.Y1-g.Y0)*0.6),bold:false,susp:conf<80||(/\d/.test(txt)&&/[A-Za-z]/.test(txt)&&/^[\dA-Za-z.,]+$/.test(txt)&&!/^[A-Za-z]+\.?\s?\d+$/.test(txt))});}}
+ finally{await w.setParameters({tessedit_pageseg_mode:'3'});}
+ return out;
+}
+function xlInfo(){let n=0,s=0,p=0;for(const pg of st.pages)if(pg.xl&&pg.xl.cells){p++;const c=pg.xl.cells;for(const row of c.cell)for(const x of row){if(x.text)n++;if(x.susp&&x.text)s++;}}
+ $('#xlinfo').textContent=`${p}টা পাতায় ${n}টা ঘরে লেখা পাওয়া গেছে${s?`, ${s}টা সন্দেহের`:''}।`;}
+function drawXl(g,pg,lw){
+ const x=pg.xl,t=x.cells;if(!t)return;const skip=new Set();
+ g.save();
+ for(const m of t.merges){for(let r=m.r1;r<=m.r2;r++)for(let c=m.c1;c<=m.c2;c++)if(r!==m.r1||c!==m.c1)skip.add(r+','+c);}
+ for(let r=0;r<t.R;r++)for(let c=0;c<t.C;c++){if(skip.has(r+','+c))continue;const m=t.merges.find(m=>m.r1===r&&m.c1===c)||{r2:r,c2:c};
+  const X0=x.cols[c].x,X1=x.cols[m.c2+1].x,Y0=x.rows[r],Y1=x.rows[m.r2+1],cl=t.cell[r][c];
+  g.fillStyle=cl.susp&&cl.text?'rgba(198,40,40,.22)':cl.text?'rgba(21,101,192,.07)':'rgba(0,0,0,0)';g.fillRect(X0,Y0,X1-X0,Y1-Y0);
+  g.strokeStyle=cl.susp&&cl.text?'#c62828':'rgba(21,101,192,.8)';g.lineWidth=1.2*lw;g.strokeRect(X0,Y0,X1-X0,Y1-Y0);}
+ g.strokeStyle='#1565c0';g.lineWidth=2.5*lw;for(let k=1;k<x.cols.length-1;k++){const X=x.cols[k].x;g.beginPath();g.moveTo(X,x.rows[0]-6);g.lineTo(X,x.rows[x.rows.length-1]+6);g.stroke();}
+ g.fillStyle='rgba(120,120,120,.18)';for(const l of x.out)g.fillRect(l.items[0].x0,l.top,Math.max(...l.items.map(i=>i.x1))-l.items[0].x0,l.bot-l.top);
+ g.restore();
+}
+function xlClick(d,p){
+ const pg=cur(),x=pg.xl;if(!x)return;
+ if(d.xcol!=null){if(!d.moved){x.cols.splice(d.xcol,1);hint('খাড়া দাগটা তুলে দেওয়া হলো, দুটো কলাম এক হলো।');}}
+ else if(!d.moved&&p.x>x.cols[0].x+2&&p.x<x.cols[x.cols.length-1].x-2&&p.y>x.rows[0]&&p.y<x.rows[x.rows.length-1]){x.cols.push({x:p.x,user:true});x.cols.sort((a,b)=>a.x-b.x);hint('নতুন খাড়া দাগ বসল, কলাম ভাগ হলো।');}
+ x.cells=cellsOf(pg);xlInfo();drawPage(st.cur);
+}
+function xlTables(){return st.pages.map((pg,i)=>({pg,i})).filter(o=>o.pg.xl&&o.pg.xl.cells);}
+$('#xlprev').onclick=()=>{
+ const v=$('#xlview');v.textContent='';
+ for(const{pg,i}of xlTables()){const x=pg.xl,t=x.cells;const h=document.createElement('h4');h.textContent=`পাতা ${i+1}`;v.appendChild(h);
+  const tb=document.createElement('table');const hr=tb.insertRow();hr.appendChild(document.createElement('th'));for(let c=0;c<t.C;c++){const th=document.createElement('th');th.textContent=String.fromCharCode(65+(c%26));hr.appendChild(th);}
+  const skip=new Set();for(const m of t.merges)for(let r=m.r1;r<=m.r2;r++)for(let c=m.c1;c<=m.c2;c++)if(r!==m.r1||c!==m.c1)skip.add(r+','+c);
+  const addOut=ls=>ls.forEach(l=>{const tr=tb.insertRow();const th=document.createElement('th');tr.appendChild(th);const td=tr.insertCell();td.colSpan=t.C;td.textContent=joinItems(l.items);});
+  addOut(x.out.filter(l=>l.base<x.rows[0]));
+  for(let r=0;r<Math.min(t.R,200);r++){const tr=tb.insertRow();const th=document.createElement('th');tr.appendChild(th);
+   for(let c=0;c<t.C;c++){if(skip.has(r+','+c))continue;const td=tr.insertCell();const cl=t.cell[r][c];const m=t.merges.find(m=>m.r1===r&&m.c1===c);if(m){td.rowSpan=m.r2-m.r1+1;td.colSpan=m.c2-m.c1+1;}
+    td.textContent=cl.text;if(typeof toVal(cl.text)==='number')td.className='n';if(cl.susp&&cl.text)td.className+=' s';if(cl.bold)td.style.fontWeight='700';}}
+  addOut(x.out.filter(l=>l.base>x.rows[x.rows.length-1]));
+  [...tb.rows].forEach((tr,k)=>{if(k)tr.cells[0].textContent=k;});
+  v.appendChild(tb);}
+ if(!v.childNodes.length)v.textContent='এখনো কোনো টেবিল পাওয়া যায়নি।';
+ $('#xldlg').hidden=false;};
+$('#xlno').onclick=()=>{$('#xldlg').hidden=true;};
+async function saveExcel(){
+ const tabs=xlTables();if(!tabs.length){hint('এখনো কোনো টেবিল পাওয়া যায়নি।');return;}
+ try{
+  if(!window.ExcelJS)await loadScript(LIB.exceljs);
+  const one=document.querySelector('[name=xs]:checked').value==='one';const wb=new ExcelJS.Workbook();let ws=null,off=0,susp=0,filled=0;
+  const thin={style:'thin',color:{argb:'FF000000'}};
+  const putLine=(text)=>{off++;const c=ws.getCell(off,1);c.value=toVal(text);c.font={bold:true};};
+  for(const{pg,i}of tabs){const x=pg.xl,t=x.cells;
+   if(!one||!ws){ws=wb.addWorksheet(one?'Sheet1':`Page ${i+1}`);off=0;}
+   x.out.filter(l=>l.base<x.rows[0]).forEach(l=>putLine(joinItems(l.items)));
+   for(let c=0;c<t.C;c++){const col=ws.getColumn(c+1);col.width=Math.max(col.width||0,Math.min(80,Math.max(4,(x.cols[c+1].x-x.cols[c].x)/5.25)));}
+   for(let r=0;r<t.R;r++){const row=ws.getRow(off+r+1);row.height=Math.max(13,Math.min(400,(x.rows[r+1]-x.rows[r])*(x.mode==='grid'?1:1.05)));
+    for(let c=0;c<t.C;c++){const cl=t.cell[r][c],cell=row.getCell(c+1);const v=toVal(cl.text);cell.value=v;
+     cell.alignment={vertical:'middle',wrapText:true,horizontal:typeof v==='number'?'right':'left'};
+     if(cl.bold)cell.font={bold:true};if(x.mode==='grid')cell.border={top:thin,left:thin,bottom:thin,right:thin};
+     if(cl.text){filled++;if(cl.susp){susp++;cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF3CD'}};}}}}
+   for(const m of t.merges){try{ws.mergeCells(off+m.r1+1,m.c1+1,off+m.r2+1,m.c2+1);}catch(e){}}
+   off+=t.R;
+   x.out.filter(l=>l.base>x.rows[x.rows.length-1]).forEach(l=>putLine(joinItems(l.items)));
+   if(one)off++;
+  }
+  const buf=await wb.xlsx.writeBuffer();const name=st.name+'.xlsx';
+  if(await deliver(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name)){$('#xldlg').hidden=true;
+   hint(`Excel সেভ হয়েছে: ${name}। ${filled}টা ঘরে লেখা বসেছে${susp?`, ${susp}টা হলুদ ঘর একবার মিলিয়ে নিন`:''}। সংখ্যাগুলো Excel-এ সংখ্যা হিসেবেই আছে, যোগ-বিয়োগ করা যাবে।`);}
+ }catch(e){hint('Excel বানাতে সমস্যা: '+(e&&e.message||e));}
+}
+$('#xlsave').onclick=saveExcel;$('#xlsave2').onclick=saveExcel;
 
 syncPanel();
 try{Promise.all(FONTS.map(f=>document.fonts.load(`400 20px "${f[0]}"`,'Aaঅআ'))).then(()=>draw(true),()=>{});}catch(e){}
