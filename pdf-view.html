@@ -175,6 +175,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
     <input id="co" type="color" aria-label="রং" value="#000000">
     <label class="chk" id="bdl"><input id="bd" type="checkbox"> Bold</label>
     <span class="nud"><button data-n="l" aria-label="বাঁয়ে">←</button> <button data-n="u" aria-label="উপরে">↑</button> <button data-n="d" aria-label="নিচে">↓</button> <button data-n="r" aria-label="ডানে">→</button></span>
+    <button id="bcopy">কপি</button><button id="bpaste">পেস্ট</button>
     <button id="del">বাদ দিন</button>
   </div>
 </section>
@@ -913,7 +914,7 @@ function loadFont(o){try{document.fonts.load(fontStr({...o,size:20}),'Aaঅআ')
 function syncPanel(){
  const o=sel();const isT=!!(o&&o.t==='text'),isI=!!(o&&o.t==='img'),isS=!!(o&&o.t==='shape');const s=isT?o:st.style;
  $('#panel').hidden=!o;$('#txrow').hidden=!isT;$('#strow').hidden=!isT;$('#wrow').hidden=!isT;$('#imgrow').hidden=!isI;
- co.hidden=isI||!!(o&&o.t==='patch');$('#bdl').hidden=!isT;
+ co.hidden=isI||!!(o&&o.t==='patch');$('#bpaste').hidden=!st.clip;$('#bdl').hidden=!isT;
  if(isT){$('#kv').value=(o.stroke||0).toFixed(1);$('#xv').value=Math.round((o.sx||1)*100);$('#yv').value=Math.round((o.sy||1)*100);document.querySelectorAll('#algn button').forEach(b=>b.classList.toggle('on',b.dataset.a===(o.align||'left')));}
  if(isI)$('#imgw').textContent=Math.round(o.w/72*25.4)+' mm চওড়া';
  $('#selinfo').textContent=!o?'':isT?(o.box?'বাছাই করা স্ট্যাম্প':'বাছাই করা লেখা'):isI?'বাছাই করা সই / ছবি: − + চাপুন, বা নিচের-ডান কোণের নীল চৌকো ধরে টেনে ছোট-বড় করুন। ধরে টানলে সরবে।':isS?'বাছাই করা দাগ: রং বদলান, তীর দিয়ে সরান, বা বাদ দিন':o.t==='patch'?'বাছাই করা মোছার জায়গা (তীর দিয়ে সরান, বা বাদ দিন)':'বাছাই করা মোছার বাক্স';
@@ -963,8 +964,20 @@ $('#imgp').onclick=()=>{const o=sel();if(o&&o.t==='img')imgW(o.w*1.08);};
 $('#imgdone').onclick=()=>{st.sel=null;syncPanel();draw();hint('বসানো হয়ে গেছে। আবার বদলাতে তার উপর ক্লিক করুন।');};
 $('#done').onclick=()=>{const o=sel();if(o&&o.t==='text'&&!String(o.text).trim())st.objs=st.objs.filter(x=>x!==o);st.sel=null;syncPanel();draw();hint('ঠিক আছে। আরও লিখতে পাতায় অন্য জায়গায় ক্লিক করুন, শেষ হলে "সেভ / প্রিন্ট" চাপুন।');};
 $('#del').onclick=()=>{const o=sel();if(!o){hint('আগে কোনো লেখা বা বাক্স বাছাই করুন।');return;}pushUndo();st.objs=st.objs.filter(x=>x!==o);st.sel=null;syncPanel();draw();};
+function copySel(){const o=sel();if(!o){hint('আগে যেটা কপি করবেন সেটা বাছাই করুন।');return;}st.clip=JSON.parse(JSON.stringify(o));syncPanel();hint('কপি হলো। যে পাতায় দরকার সেখানে গিয়ে "পেস্ট" চাপুন (বা Ctrl+V)।');}
+function pasteClip(){
+ if(!st.clip){hint('আগে কিছু কপি করুন।');return;}if(!st.pages.length)return;
+ const o=JSON.parse(JSON.stringify(st.clip));o.id=st.nid++;delete o.field;
+ const vp=visiblePage(),same=vp===o.page;o.page=vp;
+ if(same){const b=bbox(o);o.y+=Math.min(b.h+4,40);if(o.y>st.pages[vp].h-5)o.y-=2*Math.min(b.h+4,40);}
+ pushUndo();st.objs.push(o);setCur(vp);if(o.t==='text')loadFont(o);setMode('move');selectObj(o);
+ hint('পেস্ট হলো। টেনে বা তীর বোতাম দিয়ে জায়গামতো সরান। আবার পেস্ট চাপলে আরেকটা আসবে।');
+}
+$('#bcopy').onclick=copySel;$('#bpaste').onclick=pasteClip;
 document.addEventListener('keydown',e=>{
  if(e.target.matches('textarea,input,select'))return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&sel()){e.preventDefault();copySel();return;}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'&&st.clip){e.preventDefault();pasteClip();return;}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('#undo').click();return;}
  if(e.key==='Delete'||e.key==='Backspace'){if(sel()){e.preventDefault();$('#del').click();}return;}
  const arr={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
