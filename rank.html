@@ -96,7 +96,7 @@
     <h2>১. এক ক্লাসের সব PDF বেছে দিন (এক সেকশন বা দুই সেকশন একসঙ্গে)</h2>
     <div id="saved" class="savedbox"></div>
     <div class="row">
-      <label class="filebtn">PDF বেছে নিন<input id="files" type="file" accept="application/pdf,.pdf" multiple hidden></label>
+      <label class="filebtn">PDF বেছে নিন<input id="files" type="file" multiple hidden></label>
       <span class="small">Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
     </div>
     <div id="drop">অথবা PDF গুলো এখানে টেনে এনে ছেড়ে দিন</div>
@@ -175,7 +175,7 @@
   <div class="tbox">
     <div class="row" style="justify-content:space-between"><b style="font-size:18px">🎯 কার্ড শেখান</b><button id="tClose" class="smallbtn">✕ বন্ধ</button></div>
     <div class="row" style="margin-top:6px">
-      <label class="smallbtn" style="cursor:pointer">১. একটা PDF বেছে নিন<input id="tFile" type="file" accept=".pdf,application/pdf" hidden></label>
+      <label class="smallbtn" style="cursor:pointer">১. একটা PDF বেছে নিন<input id="tFile" type="file" hidden></label>
       <span id="tFileName" class="small"></span>
       <label>প্রতি ছাত্রের কার্ড <input id="tPer" type="number" min="1" max="20" value="1" style="width:50px;font-size:15px"> পাতা</label>
       <label>দেখাচ্ছে প্রথম ছাত্রের কার্ডের <input id="tPg" type="number" min="1" max="20" value="1" style="width:50px;font-size:15px"> নম্বর পাতা</label>
@@ -1461,10 +1461,29 @@ fillTplSel((() => { try { return localStorage.getItem("resultRankTool.tplSel") |
 
 // ---------- run ----------
 let busy = false, schoolTried = false;
+// a file is a PDF if its name says so, or if it starts with "%PDF" (some downloads lose the .pdf ending)
+async function isPdf(f) {
+  if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") return true;
+  try { const b = new Uint8Array(await f.slice(0, 5).arrayBuffer()); return String.fromCharCode(...b) === "%PDF-"; } catch (e) { return false; }
+}
 async function run(fileList) {
-  const files = [...fileList].filter(f => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
-  if (!files.length || busy) return;
+  const all = [...fileList];
+  if (!all.length) return;
+  if (busy) {
+    // an earlier reading is still going (or got stuck): say so instead of doing nothing
+    if (confirm("আগের PDF পড়া এখনো চলছে বা আটকে আছে। সেটা বাদ দিয়ে নতুন করে শুরু করবেন?\n(OK টিপলে পাতাটা নতুন করে খুলবে, জমা থাকা ফল মুছবে না — তারপর আবার PDF দিন)")) location.reload();
+    return;
+  }
+  const files = [];
+  for (const f of all) if (await isPdf(f)) files.push(f);
+  if (!files.length) { $("msg").textContent = `বেছে নেওয়া ${all.length}টা ফাইলের একটাও PDF নয়: ${all.slice(0, 3).map(f => f.name).join(", ")}`; return; }
+  $("msg").textContent = `${files.length}টা PDF পাওয়া গেছে${all.length > files.length ? ` (${all.length - files.length}টা PDF নয়, বাদ দিলাম)` : ""} — শুরু হচ্ছে…`;
   busy = true; schoolTried = false;
+  try { await runFiles(files); }
+  catch (e) { $("msg").textContent = "সমস্যা হয়েছে: " + (e && e.message ? e.message : e) + " — পাতাটা Ctrl + F5 দিয়ে আবার খুলে চেষ্টা করুন।"; }
+  finally { busy = false; }
+}
+async function runFiles(files) {
   $("prog").textContent = "…"; $("barIn").style.width = "0";
   $("msg").textContent = "ছবি পড়ার যন্ত্র চালু হচ্ছে…";
   const nw = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
