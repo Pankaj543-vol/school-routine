@@ -206,6 +206,7 @@ header h1{font-size:16px;margin:0;font-weight:700;flex:1}
   <label class="chk"><input type="radio" name="sm" value="orig" checked> <span><b>আসল</b> — লেখা কপি করা যায়, ফাইল আসলের মতো</span></label>
   <label class="chk"><input type="radio" name="sm" value="flat"> <span><b>সুরক্ষিত</b> — পাতা ছবি হয়ে যায়, মোছা লেখা ভেতর থেকেও সত্যি মুছে যায়</span></label>
   <label class="chk"><input type="radio" name="sm" value="small"> <span><b>ছোট ফাইল</b> — মাপ অনেক কমে (পোর্টালে জমা দিতে), ছাপা একটু কম ধারালো</span></label>
+  <label class="chk"><input type="checkbox" id="ssharp"> <span>স্ক্যান বা ছবির পাতার লেখা আরও ঝকঝকে করুন (ঝাপসা স্ক্যানের জন্য)</span></label>
   <label class="chk"><input type="checkbox" id="socr"> <span>স্ক্যান করা পাতার লেখা খোঁজা ও কপি করা যাবে (OCR, শুধু ইংরেজি ও সংখ্যা)</span></label>
   <div class="row"><span>পাসওয়ার্ড (না দিলে ফাঁকা রাখুন):</span><input id="spw" type="password" autocomplete="new-password" style="flex:1"></div>
   <div class="row"><button id="sdo" class="pri">PDF সেভ</button><button id="sjpg">ছবি (JPG) সেভ</button><button id="sprint">প্রিন্ট</button><button id="sno">বাতিল</button></div>
@@ -1051,9 +1052,9 @@ async function buildPdf(opt){
    }
    if(opt.ocr&&!(pg.items&&pg.items.length)){if(!hfont)hfont=await doc.embedFont(StandardFonts.Helvetica);hint(`লেখা পড়া হচ্ছে… পাতা ${n+1}`);await addOcrText(doc,P,await composite(i,200,false),pg,toPdf,hfont);}
   }else{
-   const dpi=mode==='small'?110:mode==='flat'?200:(pg.kind==='pdf'?300:Math.min(300,(pg.rs||2)*72));
-   const c=await composite(i,dpi,true);
-   const im=await doc.embedJpg(await toBytes(c,'image/jpeg',mode==='small'?0.6:0.92));
+   const dpi=mode==='small'?150:mode==='flat'?300:(pg.kind==='pdf'?300:Math.min(300,Math.max(200,(pg.rs||2)*72)));
+   const c=await composite(i,dpi,true);if(opt.sharp&&!(pg.items&&pg.items.length))sharpen(c);
+   const im=st.bw.on?await doc.embedPng(await toBytes(c,'image/png')):await doc.embedJpg(await toBytes(c,'image/jpeg',mode==='small'?0.78:0.95));
    P=doc.addPage([pg.w,pg.h]);P.drawImage(im,{x:0,y:0,width:pg.w,height:pg.h});
    if(opt.ocr){if(!hfont)hfont=await doc.embedFont(StandardFonts.Helvetica);hint(`লেখা পড়া হচ্ছে… পাতা ${n+1}`);await addOcrText(doc,P,c,pg,(x,y)=>[x,pg.h-y],hfont);}
   }
@@ -1082,14 +1083,14 @@ async function runSave(kind){
  const btns=['#sdo','#sjpg','#sprint'].map($);btns.forEach(b=>b.disabled=true);$('#sinfo').textContent='তৈরি হচ্ছে…';
  try{
   if(kind==='jpg'){
-   const files=[];for(let i=0;i<st.pages.length;i++){hint(`ছবি তৈরি হচ্ছে… ${i+1} / ${st.pages.length}`);const c=await composite(i,smode()==='small'?110:200,true);files.push({name:`${st.name}-page${i+1}.jpg`,bytes:await toBytes(c,'image/jpeg',smode()==='small'?0.7:0.92)});}
+   const files=[];for(let i=0;i<st.pages.length;i++){hint(`ছবি তৈরি হচ্ছে… ${i+1} / ${st.pages.length}`);const c=await composite(i,smode()==='small'?150:300,true);if($('#ssharp').checked&&!(st.pages[i].items&&st.pages[i].items.length))sharpen(c);files.push({name:`${st.name}-page${i+1}.jpg`,bytes:await toBytes(c,'image/jpeg',smode()==='small'?0.8:0.95)});}
    let blob,name;
    if(files.length===1){blob=new Blob([files[0].bytes],{type:'image/jpeg'});name=files[0].name;}
    else{if(!window.JSZip)await loadScript(LIB.jszip);const z=new JSZip();files.forEach(f=>z.file(f.name,f.bytes));blob=await z.generateAsync({type:'blob'});name=st.name+'-pages.zip';}
    if(await deliver(blob,name)){$('#savdlg').hidden=true;hint(`সেভ হয়েছে: ${name} (${kb(blob.size)})${files.length>1?' — ভেতরে প্রতিটা পাতা আলাদা JPG।':''}`);}
   }else{
-   const pw=$('#spw').value;let bytes=await buildPdf({mode:smode(),pw:kind==='print'?'':pw,ocr:$('#socr').checked});let kept='';
-   if(smode()==='small'){const alt=await buildPdf({mode:'orig',pw:kind==='print'?'':pw,ocr:$('#socr').checked});if(alt.byteLength<bytes.byteLength){bytes=alt;kept=' এই PDF আগে থেকেই ছোট ছিল, তাই আসল ধরনেই রাখা হলো।';}}
+   const pw=$('#spw').value;let bytes=await buildPdf({mode:smode(),pw:kind==='print'?'':pw,ocr:$('#socr').checked,sharp:$('#ssharp').checked});let kept='';
+   if(smode()==='small'){const alt=await buildPdf({mode:'orig',pw:kind==='print'?'':pw,ocr:$('#socr').checked,sharp:$('#ssharp').checked});if(alt.byteLength<bytes.byteLength){bytes=alt;kept=' এই PDF আগে থেকেই ছোট ছিল, তাই আসল ধরনেই রাখা হলো।';}}
    const blob=new Blob([bytes],{type:'application/pdf'});
    const orig=st.srcs.reduce((s,x)=>s+(x.bytes?x.bytes.byteLength:0),0);
    const info=`ফাইলের মাপ ${kb(blob.size)}${orig?` (আসল ${kb(orig)})`:''}`;
@@ -1107,6 +1108,12 @@ async function runSave(kind){
 }
 $('#sdo').onclick=()=>runSave('pdf');$('#sjpg').onclick=()=>runSave('jpg');$('#sprint').onclick=()=>runSave('print');
 
+function sharpen(c){
+ const g=c.getContext('2d'),W=c.width,H=c.height,im=g.getImageData(0,0,W,H),d=im.data,src=new Uint8ClampedArray(d),A=1.2;
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=(y*W+x)*4;
+  for(let k=0;k<3;k++){const b=(src[i-4+k]+src[i+4+k]+src[i-W*4+k]+src[i+W*4+k]+src[i+k]*4)/8;d[i+k]=src[i+k]+A*(src[i+k]-b);}}
+ g.putImageData(im,0,0);
+}
 /* ---------- black and white ---------- */
 function levels(d,step){const a=[];for(let i=0;i<d.length;i+=4*step)a.push(lum(d,i));a.sort((x,y)=>x-y);return{ink:a[Math.floor(a.length*0.03)],paper:a[Math.floor(a.length*0.9)]};}
 function bwCanvas(c,cut){
