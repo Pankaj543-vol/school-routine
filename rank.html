@@ -115,10 +115,6 @@
       <span class="small">(ক্লাস V–VIII-এর কার্ড ৬ পাতার, টোটাল ৩ নম্বর পাতায়। ক্লাস IX-এর মতো এক পাতার কার্ড হলে "1 পাতা" আর টোটাল "1" দিন। সাধারণত "নিজে বুঝে নেবে" রাখলেই চলে। এই ঘরগুলো মনে থাকে।)</span>
     </div>
     <div class="row" style="margin-top:10px">
-      <label>School name: <input id="school" style="width:340px;font-size:15px" placeholder="এখানে স্কুলের নাম লিখুন (ফাঁকা থাকলে PDF থেকে নিজে বসবে)"></label>
-      <span class="small">Excel-এর প্রতিটা পাতার ওপরে ছাপা হবে। একবার লিখলে মনে থাকবে।</span>
-    </div>
-    <div class="row" style="margin-top:10px">
       <label>Class: <select id="clsSel" style="font-size:15px"><option value="">(PDF থেকে)</option></select></label>
       <span class="small">সাধারণত ফাঁকা রাখুন — PDF থেকে নিজে পড়বে। ভুল পড়লে এখানে বেছে দিন। সেকশন (A / B) নিচের তালিকায় ঠিক করা যায়।</span>
     </div>
@@ -151,6 +147,11 @@
   <div class="card">
     <h2>৪. Excel</h2>
     <div class="row">
+      <label>School name: <input id="school" style="width:300px;font-size:15px" placeholder="e.g. BANDIPUR HIGH SCHOOL (H.S.)"></label>
+      <label>Address: <input id="schAddr" style="width:300px;font-size:15px" placeholder="e.g. Haripal, Hooghly, PIN 712403"></label>
+      <span class="small">Excel-এর প্রতিটা পাতার একদম ওপরে ছাপা হবে। একবার লিখলে মনে থাকবে।</span>
+    </div>
+    <div class="row" style="margin-top:8px">
       <button id="dl" disabled>Download Excel</button>
       <label class="small"><input type="checkbox" id="showOld"> আগের ক্লাসের তালিকাও Excel-এ দেবে</label>
       <span id="dlInfo" class="small"></span>
@@ -1115,10 +1116,14 @@ function titleRow(ws, text, cols) {
   const school = ($("school").value || "").trim();
   ws.mergeCells(1, 1, 1, cols); ws.mergeCells(2, 1, 2, cols);
   const c1 = ws.getCell(1, 1), c2 = ws.getCell(2, 1);
-  if (school) {
-    c1.value = school.toUpperCase(); c1.font = { name: "Calibri", size: 16, bold: true };
+  const addr = ($("schAddr").value || "").trim();
+  if (school || addr) {
+    const parts = [];
+    if (school) parts.push({ text: school.toUpperCase(), font: { name: "Calibri", size: 16, bold: true } });
+    if (addr) parts.push({ text: (school ? "\n" : "") + addr, font: { name: "Calibri", size: 12 } });
+    c1.value = { richText: parts };
     c2.value = text; c2.font = { name: "Calibri", size: 13, bold: true };
-    ws.getRow(1).height = 26; ws.getRow(2).height = 22;
+    ws.getRow(1).height = school && addr ? 44 : 26; ws.getRow(2).height = 36;
   } else {
     c1.value = text; c1.font = { name: "Calibri", size: 14, bold: true };
     ws.getRow(1).height = 40; ws.getRow(2).height = 8;
@@ -1646,7 +1651,8 @@ drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("
   window.addEventListener("appinstalled", () => { btn.style.display = "none"; $("instHelp").style.display = "none"; });
 })();
 
-try { $("school").value = localStorage.getItem("resultRankTool.school") || ""; } catch (e) {}
+try { $("school").value = localStorage.getItem("resultRankTool.school") || ""; $("schAddr").value = localStorage.getItem("resultRankTool.addr") || ""; } catch (e) {}
+$("schAddr").addEventListener("input", () => { try { localStorage.setItem("resultRankTool.addr", $("schAddr").value); } catch (e) {} });
 $("school").addEventListener("input", () => { try { localStorage.setItem("resultRankTool.school", $("school").value); } catch (e) {} });
 
 load();
