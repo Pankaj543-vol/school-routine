@@ -809,6 +809,11 @@ function promoOf(s) {
   return "yes";
 }
 // the D column goes into the Excel only if asked (the rule still sets the rolls either way)
+function pctText(s) {
+  let v = s.pct;
+  if (v == null && s.total != null && s.full) v = Math.round(s.total / s.full * 10000) / 100;
+  return v == null ? "" : v + "%";
+}
 function colIds(cls) { const r = ruleOf(cls); return r && r.showD ? [0, 1, 3, 2] : [0, 1, 2]; }
 function dText(s) { const d = dInfo(s); if (!d) return ""; if (d.unknown) return "?"; return d.n ? d.n : ""; }
 
@@ -1044,9 +1049,9 @@ function draw() {
     // column ids: 0 roll, 1 name, 2 total, 3 D (only when the D rule is on — placed beside the name)
     const ids = colIds(cls);
     const hL = { 0: `Class ${esc(cls)} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${esc(next)} New Roll`, 1: "Name", 2: "Total", 3: "D" };
-    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 6: s.roll, 2: s.total, 3: dText(s) });
-    hR[6] = `Class ${esc(cls)} Roll`;
-    const idsR = [0, 1, 6].concat(ids.slice(2));   // new roll, name, previous roll, then the rest
+    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 6: s.roll, 2: s.total, 3: dText(s), 7: pctText(s) });
+    hR[6] = `Class ${esc(cls)} Roll`; hR[7] = "Percentage";
+    const idsR = [0, 1, 6].concat(ids.slice(2), [7]);   // new roll, name, previous roll, total (D), percentage
     hL[5] = "Remark";
     const idsL = ids.concat([5]);   // Remark column always: "Promoted" by default
     const showOld = $("showOld").checked;
@@ -1115,10 +1120,10 @@ function titleRow(ws, text, cols) {
     c2.value = text; c2.font = { name: "Calibri", size: 13, bold: true };
     ws.getRow(1).height = 26; ws.getRow(2).height = 22;
   } else {
-    c1.value = text; c1.font = { name: "Calibri", size: 15, bold: true };
-    ws.getRow(1).height = 26; ws.getRow(2).height = 8;
+    c1.value = text; c1.font = { name: "Calibri", size: 14, bold: true };
+    ws.getRow(1).height = 40; ws.getRow(2).height = 8;
   }
-  c1.alignment = c2.alignment = { horizontal: "center", vertical: "middle" };
+  c1.alignment = c2.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
 }
 function pageSetup(ws) {
   ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
@@ -1136,16 +1141,16 @@ async function downloadExcel() {
     const ws = wb.addWorksheet(showOld ? `Class ${cls}-${sec}` : `Class ${next}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
     const ids = colIds(cls), k = ids.length;
     const idsL = showOld ? ids.concat([5]) : [], kL = idsL.length, R0 = showOld ? kL + 2 : 1;   // old-class block only if asked; then a gap; the new-roll block from column R0
-    const idsR = [0, 1, 6].concat(ids.slice(2)), kR = idsR.length;   // new roll, name, previous roll, then the rest
-    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 14, 1: 30, 6: 11, 2: 9, 3: 6 };
+    const idsR = [0, 1, 6].concat(ids.slice(2), [7]), kR = idsR.length;   // new roll, name, previous roll, total (D), percentage
+    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 13, 1: 30, 6: 11, 2: 9, 3: 6, 7: 12 };
     ws.columns = showOld ? idsL.map(c => ({ width: W[c] })).concat([{ width: 3 }], idsR.map(c => ({ width: WR[c] }))) : idsR.map(c => ({ width: WR[c] }));
-    titleRow(ws, showOld ? `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}` : `Class ${next} (${sec}) New Roll List ${year}`, showOld ? kL + 1 + kR : kR);
-    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 6: `Class ${cls} Roll`, 2: "Total", 3: "D" };
+    titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, showOld ? kL + 1 + kR : kR);
+    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 6: `Class ${cls} Roll`, 2: "Total", 3: "D", 7: "Percentage" };
     idsL.forEach((id, j) => { const c1 = ws.getCell(3, j + 1); c1.value = hL[id]; styleCell(c1, { bold: true, fill: HEAD_OLD }); c1.alignment.wrapText = true; fx(c1, `${sec}|L|h|${id}`); });
     idsR.forEach((id, j) => { const c2 = ws.getCell(3, R0 + j); c2.value = hR[id]; styleCell(c2, { bold: true, fill: HEAD_NEW }); c2.alignment.wrapText = true; fx(c2, `${sec}|R|h|${id}`); });
     ws.getRow(3).height = 32;
     const L = byOldRoll(list), R = rankedList(list), n = showOld ? Math.max(L.length, R.length) : R.length;
-    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "", 6: s.roll });
+    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "", 6: s.roll, 7: pctText(s) });
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
       if (a && showOld) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || (id === 5 && c.value !== "Promoted")) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
