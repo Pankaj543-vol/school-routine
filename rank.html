@@ -1134,6 +1134,9 @@ function pageSetup(ws) {
   ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
     margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
   ws.pageSetup.printTitlesRow = "3:3";
+  ws.pageSetup.margins.bottom = 1.0; ws.pageSetup.margins.footer = 0.35;
+  // on every printed page, bottom right: a line to sign on and "Signature of the Headmaster"
+  ws.headerFooter = { oddFooter: "&R&\"Calibri,Regular\"&12____________________________\nSignature of the Headmaster" };
 }
 async function downloadExcel() {
   rankAll();
@@ -1171,19 +1174,7 @@ async function downloadExcel() {
       ws.getCell(nr, 1).font = { italic: true, size: 11 };
     }
     const notR = list.filter(s => s.newRoll == null && promoOf(s) === "yes");
-    let r = 6 + n + (rl && rl.showD ? 1 : 0);
-    for (const [kind, head] of [["no", `Not Promoted (will remain in Class ${cls})`], ["absent", "Did not appear in the examination"], ["left", "Left the school with TC"]]) {
-      const lst = byOldRoll(list.filter(s => promoOf(s) === kind));
-      if (!lst.length) continue;
-      ws.getCell(r, 1).value = head + ":"; ws.getCell(r, 1).font = { bold: true, size: 12, color: { argb: "FFC00000" } };
-      // in the new-roll-only sheet: line up under Name / Class V Roll / Total
-      lst.forEach(s => { r++; (showOld ? [s.roll ?? "", s.name, s.total ?? ""] : ["", s.name, s.roll ?? "", s.total ?? ""]).forEach((v, j) => { if (!showOld && j === 0) return; const c = ws.getCell(r, j + 1); c.value = v; styleCell(c, { align: j === 1 ? "left" : "center" }); }); });
-      r += 2;
-    }
-    if (notR.length) {
-      ws.getCell(r, 1).value = "Not ranked (total or roll missing):"; ws.getCell(r, 1).font = { bold: true, color: { argb: "FFC00000" } };
-      notR.forEach(s => { r++; ws.getCell(r, 1).value = s.roll ?? ""; ws.getCell(r, 2).value = s.name; ws.getCell(r, 3).value = s.total ?? ""; ws.getCell(r, 6).value = s.file; });
-    }
+    // nothing written under the table (as asked); the Headmaster's signature line is printed at the foot of every page
     pageSetup(ws);
   }
   if (groups.length >= 2) {
