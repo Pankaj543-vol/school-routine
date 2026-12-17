@@ -1063,7 +1063,7 @@ function draw() {
   const realSecs = groups.filter(g => g.sec !== "?");
   if (realSecs.length >= 2) {
     const t = top10(cls);
-    p += `<h3>পাতা: Top 10 — Class ${esc(cls)} (${realSecs.map(g => g.sec).join(" + ")})</h3><table class="topt"><tr>${["Rank", "Name", "Section", "Roll", "Total"].map((h, c) => cell("th", `T|h|${c}`, `T|${c}`, h, true, false)).join("")}</tr>${t.map(x => `<tr>${[x.rank, x.s.name, x.s.sec, x.s.roll, x.s.total].map((v, c) => cell("td", `T|${x.s.sec}-${x.s.roll}|${c}`, `T|${c}`, esc(v), false, c === 1)).join("")}</tr>`).join("")}</table>`;
+    p += `<h3>পাতা: Top 10 — Class ${esc(cls)} (${realSecs.map(g => g.sec).join(" + ")})</h3><table class="topt"><tr>${["Rank", "Name", "Section", "Roll", "Total", "Percentage"].map((h, c) => cell("th", `T|h|${c}`, `T|${c}`, h, true, false)).join("")}</tr>${t.map(x => `<tr>${[x.rank, x.s.name, x.s.sec, x.s.roll, x.s.total, pctText(x.s)].map((v, c) => cell("td", `T|${x.s.sec}-${x.s.roll}|${c}`, `T|${c}`, esc(v), false, c === 1)).join("")}</tr>`).join("")}</table>`;
   } else {
     p += `<p class="small">Top 10 (সব সেকশন মিলিয়ে) পাতা আসবে যখন এই ক্লাসের দুটো সেকশন জমা থাকবে।</p>`;
   }
@@ -1179,16 +1179,16 @@ async function downloadExcel() {
   }
   if (groups.length >= 2) {
     const ws = wb.addWorksheet("Top 10", { views: [{ state: "frozen", ySplit: 3 }] });
-    ws.columns = [{ width: 8 }, { width: 32 }, { width: 10 }, { width: 8 }, { width: 10 }];
-    titleRow(ws, `Class ${cls}  —  Top 10 of all sections (${groups.map(g => g.sec).join(" + ")})  —  ${year}`, 5);
-    ["Rank", "Name", "Section", "Roll", "Total"].forEach((t, i) => { const c = Object.assign(ws.getCell(3, i + 1), { value: t }); styleCell(c, { bold: true, fill: "FFFFE699" }); fx(c, `T|h|${i}`); });
+    ws.columns = [{ width: 8 }, { width: 32 }, { width: 10 }, { width: 8 }, { width: 10 }, { width: 12 }];
+    titleRow(ws, `Class ${cls}  —  Top 10 of all sections (${groups.map(g => g.sec).join(" + ")})  —  ${year}`, 6);
+    ["Rank", "Name", "Section", "Roll", "Total", "Percentage"].forEach((t, i) => { const c = Object.assign(ws.getCell(3, i + 1), { value: t }); styleCell(c, { bold: true, fill: "FFFFE699" }); fx(c, `T|h|${i}`); });
     ws.getRow(3).height = 22;
     top10(cls).forEach((x, i) => {
       const r = 4 + i;
-      [x.rank, x.s.name, x.s.sec, x.s.roll, x.s.total].forEach((v, j) => { const c = Object.assign(ws.getCell(r, j + 1), { value: v }); styleCell(c, { bold: j !== 1, align: j === 1 ? "left" : "center", size: 13, fill: i % 2 ? ZEBRA : null }); fx(c, `T|${x.s.sec}-${x.s.roll}|${j}`); });
+      [x.rank, x.s.name, x.s.sec, x.s.roll, x.s.total, pctText(x.s)].forEach((v, j) => { const c = Object.assign(ws.getCell(r, j + 1), { value: v }); styleCell(c, { bold: j !== 1, align: j === 1 ? "left" : "center", size: 13, fill: i % 2 ? ZEBRA : null }); fx(c, `T|${x.s.sec}-${x.s.roll}|${j}`); });
       ws.getRow(r).height = 22;
     });
-    outline(ws, 3, 1, 3 + top10(cls).length, 5);
+    outline(ws, 3, 1, 3 + top10(cls).length, 6);
     ws.getCell(4 + top10(cls).length + 1, 1).value = "Equal totals share the same rank.";
     pageSetup(ws);
   }
