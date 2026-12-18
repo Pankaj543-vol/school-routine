@@ -810,9 +810,11 @@ function promoOf(s) {
   return "yes";
 }
 // the D column goes into the Excel only if asked (the rule still sets the rolls either way)
+// percentage = Total ÷ full marks of the class × 100 (full marks: the one most students of the class have, e.g. 500 or 1400)
+function classFullOf(cls) { return Number(mode(students.filter(x => x.cls === cls && x.full).map(x => x.full))) || null; }
 function pctText(s) {
-  let v = s.pct;
-  if (v == null && s.total != null && s.full) v = Math.round(s.total / s.full * 10000) / 100;
+  const F = classFullOf(s.cls) || s.full;
+  let v = s.total != null && F ? Math.round(s.total / F * 10000) / 100 : s.pct;
   return v == null ? "" : v + "%";
 }
 function colIds(cls) { const r = ruleOf(cls); return r && r.showD ? [0, 1, 3, 2] : [0, 1, 2]; }
