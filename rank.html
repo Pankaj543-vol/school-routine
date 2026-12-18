@@ -177,7 +177,7 @@
     <div class="small" style="margin-bottom:6px">র‍্যাংকের জন্য যে PDF দিয়েছেন, সেগুলো এই কম্পিউটারে জমা থাকে — আবার দিতে হবে না। যে ক্লাস/সেকশন চান, টিক দিন:</div>
     <div id="xSaved" class="small"></div>
     <div class="row" style="margin-top:8px">
-      <label class="filebtn" style="background:#666">অন্য PDF দিতে চাইলে<input id="xFiles" type="file" multiple hidden></label>
+      <label class="filebtn" style="background:#666">PDF দিন (জমা না থাকলে)<input id="xFiles" type="file" multiple hidden></label>
       <span id="xNames" class="small"></span>
     </div>
     <div class="row" style="margin-top:10px">
@@ -1538,13 +1538,13 @@ async function keepPdfs(files, cls, year, secOf) {
     const gone = old.filter(o => recs.some(r => r.cls === o.cls && (r.sec === o.sec || (r.year && o.year && r.year !== o.year) || r.name === o.name)));
     await pdbDo(st => { gone.forEach(o => st.delete(o.id)); recs.forEach(r => st.add(r)); });
   } catch (e) { console.warn("PDF জমা রাখা গেল না", e); }
-  drawSavedPdfs();
+  await drawSavedPdfs();
 }
 const romanIdx = c => { const i = ROMAN.indexOf(c); return i < 0 ? 99 : i; };
 async function drawSavedPdfs() {
   let all = [];
   try { all = await pdbAll(); } catch (e) { $("xSaved").textContent = "এই ব্রাউজারে PDF জমা রাখা যাচ্ছে না — নিচে PDF দিন।"; return; }
-  if (!all.length) { $("xSaved").innerHTML = "<i>এখনো কোনো PDF জমা নেই। ওপরে র‍্যাংকের জন্য PDF দিলে এখানে চলে আসবে।</i>"; return; }
+  if (!all.length) { $("xSaved").innerHTML = "<b style=\"color:#b45309\">এখনো কোনো PDF জমা নেই।</b> আজকের আগে র‍্যাংক করা ক্লাসের PDF জমা হয়নি — নিচের ধূসর বোতাম টিপে সেই ক্লাসের PDF একবার দিন। এরপর এখানে টিক-ঘর হয়ে থাকবে।"; return; }
   const g = {};
   all.forEach(r => { const k = r.cls + "|" + r.sec; (g[k] = g[k] || { cls: r.cls, sec: r.sec, year: r.year, n: 0 }).n++; });
   const keys = Object.keys(g).sort((a, b) => romanIdx(g[a].cls) - romanIdx(g[b].cls) || g[a].sec.localeCompare(g[b].sec));
@@ -1560,9 +1560,20 @@ $("xSaved").addEventListener("click", async e => {
   drawSavedPdfs();
 });
 drawSavedPdfs();
-$("xFiles").addEventListener("change", e => {
-  const fs = [...e.target.files];
-  $("xNames").textContent = fs.map(f => f.name).join(", ");
+$("xFiles").addEventListener("change", async e => {
+  const fs = [];
+  for (const f of e.target.files) if (await isPdf(f)) fs.push(f);
+  e.target.value = "";
+  if (!fs.length) return;
+  $("xNames").textContent = "জমা রাখা হচ্ছে…";
+  // class/section: from the file name, else from the ranking result that read this file
+  const fromResult = f => { const st = students.find(x => String(x.file || "").startsWith(f.name) && x.cls); return st || {}; };
+  const groups = {};
+  fs.forEach(f => { const c = clsFromName(f.name) || fromResult(f).cls || "?"; (groups[c] = groups[c] || []).push(f); });
+  for (const c in groups) await keepPdfs(groups[c], c, null, f => secFromName(f.name) || fromResult(f).sec || "?");
+  const keys = new Set(fs.map(f => (clsFromName(f.name) || fromResult(f).cls || "?") + "|" + (secFromName(f.name) || fromResult(f).sec || "?")));
+  document.querySelectorAll(".xPick").forEach(x => { if (keys.has(x.value)) x.checked = true; });
+  $("xNames").textContent = `✔ ${fs.length}টা PDF জমা রাখা হলো ও টিক দেওয়া হলো — এবার প্রিন্ট বা PDF নামান টিপুন। পরের বার আর দিতে হবে না।`;
 });
 // "3,4,5" or "2, 4, 6" (a range like 2-4 also works)
 function parsePages(t, per) {
@@ -1581,8 +1592,7 @@ async function buildExtract() {
   const msg = t => { $("xMsg").textContent = t; };
   const picked = [...document.querySelectorAll(".xPick:checked")].map(x => x.value);
   const extra = [];
-  for (const f of $("xFiles").files) if (await isPdf(f)) extra.push(f);
-  if (!picked.length && !extra.length) { msg("ওপরে কোন ক্লাস/সেকশন চান টিক দিন (বা অন্য PDF দিন)।"); return null; }
+  if (!picked.length && !extra.length) { msg(document.querySelector(".xPick") ? "ওপরে কোন ক্লাস/সেকশন চান টিক দিন।" : "এখনো কোনো PDF জমা নেই — ধূসর \"PDF দিন\" বোতাম টিপে এই ক্লাসের PDF একবার দিন। পরের বার আর দিতে হবে না।"); return null; }
   if (per < 1) { msg("প্রতি ছাত্রের কার্ড কত পাতার, লিখুন (যেমন 6)।"); return null; }
   if (bad.length) { msg(`কার্ড ${per} পাতার, তাই ${bad.join(", ")} নম্বর পাতা হয় না। 1 থেকে ${per}-এর মধ্যে লিখুন।`); return null; }
   if (!pages.length) { msg("কোন পাতাগুলো চাই লিখুন, যেমন: 3,4,5"); return null; }
