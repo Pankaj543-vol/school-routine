@@ -185,6 +185,10 @@
       <label>কোন পাতাগুলো চাই <input id="xPages" placeholder="যেমন: 3,4,5  বা  2,4,6" style="width:180px;font-size:15px"></label>
     </div>
     <div class="row" style="margin-top:10px">
+      <label>রোল <input id="xFrom" type="number" min="1" placeholder="1" style="width:65px;font-size:15px"> থেকে <input id="xTo" type="number" min="1" placeholder="শেষ" style="width:65px;font-size:15px"> পর্যন্ত</label>
+      <span class="small">(খালি রাখলে সবাই। যেমন 1 থেকে 40, তারপর 41 থেকে 80)</span>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button id="xPrint" class="smallbtn" style="background:#1d4ed8;color:#fff;font-size:16px">🖨️ প্রিন্ট করুন</button>
       <button id="xGo" class="smallbtn" style="background:#157a3c;color:#fff;font-size:16px">📄 PDF নামান</button>
     </div>
@@ -1588,12 +1592,25 @@ async function buildExtract() {
   if (picked.length) {
     const all = await pdbAll();
     const coll = new Intl.Collator(undefined, { numeric: true });
-    picked.forEach(k => all.filter(r => r.cls + "|" + r.sec === k).sort((a, b) => coll.compare(a.name, b.name)).forEach(r => src.push({ name: r.name, blob: r.blob })));
+    picked.forEach(k => all.filter(r => r.cls + "|" + r.sec === k).sort((a, b) => coll.compare(a.name, b.name)).forEach(r => src.push({ name: r.name, blob: r.blob, key: k })));
   }
-  extra.forEach(f => src.push({ name: f.name, blob: f }));
+  extra.forEach(f => src.push({ name: f.name, blob: f, key: clsFromName(f.name) + "|" + secFromName(f.name) }));
+  // roll of each card: from the ranking result (card = the one holding that student's marks page); else its place in the PDF
+  const from = parseInt($("xFrom").value, 10) || null, to = parseInt($("xTo").value, 10) || null;
+  if (from && to && from > to) { msg("রোল 'থেকে' সংখ্যাটা 'পর্যন্ত'-র চেয়ে বড় হয়ে গেছে।"); return null; }
+  const rollMap = name => {
+    const m = {};
+    students.forEach(st => {
+      if (st.roll == null || !st.file) return;
+      const f = String(st.file), pm = f.match(/^(.*) — পাতা (\d+)$/);
+      if (pm && pm[1] === name) m[Math.floor((+pm[2] - 1) / per)] = st.roll;
+      else if (f === name) m[0] = st.roll;
+    });
+    return m;
+  };
   const out = await PDFLib.PDFDocument.create();
   const notes = [];
-  let students = 0;
+  let picked_n = 0, guessed = false; const pos = {};   // cards seen so far in each class-section
   for (let i = 0; i < src.length; i++) {
     msg(`পাতা নেওয়া হচ্ছে… ${i + 1} / ${src.length}`);
     let doc;
@@ -1601,17 +1618,26 @@ async function buildExtract() {
     catch (e) { notes.push(`${src[i].name}: খোলা যায়নি`); continue; }
     const n = doc.getPageCount(), count = Math.floor(n / per);
     if (n % per) notes.push(`${src[i].name}: ${n} পাতা — শেষে ${n % per}টা পাতা বাড়তি, বাদ দিলাম`);
-    const idx = [];
-    for (let k = 0; k < count; k++) for (const p of pages) idx.push(k * per + p - 1);
-    (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
-    students += count;
+    const before = pos[src[i].key] || 0;
+    const rm = rollMap(src[i].name), known = Object.keys(rm).length > 0, idx = [];
+    for (let k = 0; k < count; k++) {
+      let roll = rm[k];
+      if (roll == null) { roll = known ? null : before + k + 1; if (!known) guessed = true; }
+      if ((from || to) && (roll == null || (from && roll < from) || (to && roll > to))) continue;
+      for (const p of pages) idx.push(k * per + p - 1);
+      picked_n++;
+    }
+    if (idx.length) (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
+    pos[src[i].key] = before + count;
   }
-  if (!out.getPageCount()) { msg("কোনো পাতা নেওয়া গেল না। " + notes.join("; ")); return null; }
+  if (!out.getPageCount()) { msg((from || to) ? `রোল ${from || 1} থেকে ${to || "শেষ"}-এর মধ্যে কোনো ছাত্র পাওয়া গেল না।` : "কোনো পাতা নেওয়া গেল না। " + notes.join("; ")); return null; }
   msg("PDF বানানো হচ্ছে…");
   const bytes = await out.save();
   const label = picked.length ? picked.map(k => k.replace("|", "-")).join(" ") : (clsFromName(src[0].name) ? `${clsFromName(src[0].name)}-${secFromName(src[0].name)}` : "Cards");
-  const name = `Class ${label} - pages ${pages.join(",")}.pdf`;
-  const info = `${students} জন ছাত্র × ${pages.length} পাতা = ${out.getPageCount()} পাতা` + (notes.length ? " — " + notes.join("; ") : "");
+  const rr = (from || to) ? ` - roll ${from || 1}-${to || "end"}` : "";
+  const name = `Class ${label}${rr} - pages ${pages.join(",")}.pdf`;
+  if (guessed && (from || to)) notes.push("কিছু PDF-এর রোল র‍্যাংকের ফলে নেই — সেখানে কার্ডের ক্রম (১ম কার্ড = রোল 1) ধরা হয়েছে");
+  const info = `${picked_n} জন ছাত্র × ${pages.length} পাতা = ${out.getPageCount()} পাতা` + (notes.length ? " — " + notes.join("; ") : "");
   return { url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), name, info };
 }
 async function doExtract(print) {
