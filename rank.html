@@ -174,16 +174,22 @@
   </div>
   <div class="card">
     <h2>৫. সবার কার্ড থেকে নির্দিষ্ট পাতা আলাদা করুন</h2>
-    <div class="row">
-      <label class="filebtn">PDF বেছে নিন<input id="xFiles" type="file" multiple hidden></label>
-      <span id="xNames" class="small">এক বা একাধিক PDF (যেমন V-A আর V-B একসঙ্গে)</span>
+    <div class="small" style="margin-bottom:6px">র‍্যাংকের জন্য যে PDF দিয়েছেন, সেগুলো এই কম্পিউটারে জমা থাকে — আবার দিতে হবে না। যে ক্লাস/সেকশন চান, টিক দিন:</div>
+    <div id="xSaved" class="small"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="filebtn" style="background:#666">অন্য PDF দিতে চাইলে<input id="xFiles" type="file" multiple hidden></label>
+      <span id="xNames" class="small"></span>
     </div>
     <div class="row" style="margin-top:10px">
       <label>প্রতি ছাত্রের কার্ড <input id="xPer" type="number" min="1" max="30" value="6" style="width:55px;font-size:15px"> পাতা</label>
       <label>কোন পাতাগুলো চাই <input id="xPages" placeholder="যেমন: 3,4,5  বা  2,4,6" style="width:180px;font-size:15px"></label>
-      <button id="xGo" class="smallbtn" style="background:#157a3c;color:#fff;font-size:16px">📄 PDF বানান</button>
     </div>
-    <div id="xMsg" class="small" style="margin-top:8px">কমা দিয়ে কার্ডের পাতা নম্বর লিখুন। প্রত্যেক ছাত্রের কার্ড থেকে ওই পাতাগুলো নিয়ে রোলের ক্রমে একটাই PDF নামবে — পাতা হুবহু আসলের মতো, সরাসরি প্রিন্ট করা যাবে।</div>
+    <div class="row" style="margin-top:10px">
+      <button id="xPrint" class="smallbtn" style="background:#1d4ed8;color:#fff;font-size:16px">🖨️ প্রিন্ট করুন</button>
+      <button id="xGo" class="smallbtn" style="background:#157a3c;color:#fff;font-size:16px">📄 PDF নামান</button>
+    </div>
+    <div id="xMsg" class="small" style="margin-top:8px">কমা দিয়ে কার্ডের পাতা নম্বর লিখুন। প্রত্যেক ছাত্রের কার্ড থেকে ওই পাতাগুলো নিয়ে একটাই PDF হবে — পাতা হুবহু আসলের মতো।</div>
+    <iframe id="xFrame" style="position:absolute;width:1px;height:1px;left:-9999px;border:0"></iframe>
   </div>
 </main>
 
@@ -1491,9 +1497,68 @@ try {
   if (X.per) $("xPer").value = X.per;
   if (X.pages) $("xPages").value = X.pages;
 } catch (e) {}
+// ---- PDFs kept in the browser (IndexedDB) so they need not be given again ----
+const PDB = { db: null };
+function pdb() {
+  if (PDB.db) return Promise.resolve(PDB.db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("resultRankPdfs", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files", { keyPath: "id", autoIncrement: true });
+    r.onsuccess = () => { PDB.db = r.result; res(r.result); };
+    r.onerror = () => rej(r.error);
+  });
+}
+function pdbAll() {
+  return pdb().then(db => new Promise((res, rej) => {
+    const q = db.transaction("files").objectStore("files").getAll();
+    q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error);
+  }));
+}
+function pdbDo(fn) {
+  return pdb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction("files", "readwrite"); fn(tx.objectStore("files"));
+    tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  }));
+}
+function secFromName(n) { const m = String(n).match(/Class[-_ ]?[IVX]{1,4}[-_ ]([A-Z]{1,2})(?![A-Za-z])/i); return m ? m[1].toUpperCase() : ""; }
+function clsFromName(n) { const m = String(n).match(/Class[-_ ]?([IVX]{1,4})(?![A-Za-z])/i); return m ? m[1].toUpperCase() : ""; }
+// keep these PDFs; older ones of the same class+section (or an older year of the class) are replaced
+async function keepPdfs(files, cls, year, secOf) {
+  try {
+    const recs = [];
+    for (const f of files) {
+      const c = cls || clsFromName(f.name) || "?";
+      recs.push({ cls: c, sec: (secOf && secOf(f)) || secFromName(f.name) || "?", year: year || yearFrom(f.name) || "", name: f.name, blob: new Blob([await f.arrayBuffer()], { type: "application/pdf" }) });
+    }
+    const old = await pdbAll();
+    const gone = old.filter(o => recs.some(r => r.cls === o.cls && (r.sec === o.sec || (r.year && o.year && r.year !== o.year) || r.name === o.name)));
+    await pdbDo(st => { gone.forEach(o => st.delete(o.id)); recs.forEach(r => st.add(r)); });
+  } catch (e) { console.warn("PDF জমা রাখা গেল না", e); }
+  drawSavedPdfs();
+}
+const romanIdx = c => { const i = ROMAN.indexOf(c); return i < 0 ? 99 : i; };
+async function drawSavedPdfs() {
+  let all = [];
+  try { all = await pdbAll(); } catch (e) { $("xSaved").textContent = "এই ব্রাউজারে PDF জমা রাখা যাচ্ছে না — নিচে PDF দিন।"; return; }
+  if (!all.length) { $("xSaved").innerHTML = "<i>এখনো কোনো PDF জমা নেই। ওপরে র‍্যাংকের জন্য PDF দিলে এখানে চলে আসবে।</i>"; return; }
+  const g = {};
+  all.forEach(r => { const k = r.cls + "|" + r.sec; (g[k] = g[k] || { cls: r.cls, sec: r.sec, year: r.year, n: 0 }).n++; });
+  const keys = Object.keys(g).sort((a, b) => romanIdx(g[a].cls) - romanIdx(g[b].cls) || g[a].sec.localeCompare(g[b].sec));
+  $("xSaved").innerHTML = keys.map(k => `<label style="display:inline-block;margin:3px 14px 3px 0;font-size:15px"><input type="checkbox" class="xPick" value="${esc(k)}"> Class ${esc(g[k].cls)}-${esc(g[k].sec)}${g[k].year ? " (" + esc(g[k].year) + ")" : ""} <span class="small">· ${g[k].n}টা PDF</span> <a href="#" class="xDel" data-k="${esc(k)}" title="জমা PDF মুছুন" style="text-decoration:none">🗑</a></label>`).join("");
+}
+$("xSaved").addEventListener("click", async e => {
+  const a = e.target.closest(".xDel"); if (!a) return;
+  e.preventDefault();
+  const [c, sc] = a.dataset.k.split("|");
+  if (!confirm(`Class ${c}-${sc}-এর জমা রাখা PDF মুছবেন? (র‍্যাংকের ফল মুছবে না)`)) return;
+  const all = await pdbAll();
+  await pdbDo(st => all.filter(r => r.cls === c && r.sec === sc).forEach(r => st.delete(r.id)));
+  drawSavedPdfs();
+});
+drawSavedPdfs();
 $("xFiles").addEventListener("change", e => {
   const fs = [...e.target.files];
-  $("xNames").textContent = fs.length ? fs.map(f => f.name).join(", ") : "এক বা একাধিক PDF (যেমন V-A আর V-B একসঙ্গে)";
+  $("xNames").textContent = fs.map(f => f.name).join(", ");
 });
 // "3,4,5" or "2, 4, 6" (a range like 2-4 also works)
 function parsePages(t, per) {
@@ -1506,48 +1571,71 @@ function parsePages(t, per) {
   const bad = out.filter(n => n < 1 || n > per);
   return { pages: [...new Set(out.filter(n => n >= 1 && n <= per))].sort((x, y) => x - y), bad };   // card order, each once
 }
-$("xGo").addEventListener("click", async () => {
-  const files = [...$("xFiles").files];
+async function buildExtract() {
   const per = parseInt($("xPer").value, 10) || 0;
   const { pages, bad } = parsePages($("xPages").value, per);
   const msg = t => { $("xMsg").textContent = t; };
-  if (!files.length) return msg("আগে PDF বেছে নিন।");
-  if (per < 1) return msg("প্রতি ছাত্রের কার্ড কত পাতার, লিখুন (যেমন 6)।");
-  if (bad.length) return msg(`কার্ড ${per} পাতার, তাই ${bad.join(", ")} নম্বর পাতা হয় না। 1 থেকে ${per}-এর মধ্যে লিখুন।`);
-  if (!pages.length) return msg("কোন পাতাগুলো চাই লিখুন, যেমন: 3,4,5");
+  const picked = [...document.querySelectorAll(".xPick:checked")].map(x => x.value);
+  const extra = [];
+  for (const f of $("xFiles").files) if (await isPdf(f)) extra.push(f);
+  if (!picked.length && !extra.length) { msg("ওপরে কোন ক্লাস/সেকশন চান টিক দিন (বা অন্য PDF দিন)।"); return null; }
+  if (per < 1) { msg("প্রতি ছাত্রের কার্ড কত পাতার, লিখুন (যেমন 6)।"); return null; }
+  if (bad.length) { msg(`কার্ড ${per} পাতার, তাই ${bad.join(", ")} নম্বর পাতা হয় না। 1 থেকে ${per}-এর মধ্যে লিখুন।`); return null; }
+  if (!pages.length) { msg("কোন পাতাগুলো চাই লিখুন, যেমন: 3,4,5"); return null; }
   try { localStorage.setItem("resultRankTool.extract", JSON.stringify({ per, pages: $("xPages").value })); } catch (e) {}
-  $("xGo").disabled = true;
+  // sources: saved PDFs of the ticked class-sections (class, section, then file name in number order), then any extra files
+  const src = [];
+  if (picked.length) {
+    const all = await pdbAll();
+    const coll = new Intl.Collator(undefined, { numeric: true });
+    picked.forEach(k => all.filter(r => r.cls + "|" + r.sec === k).sort((a, b) => coll.compare(a.name, b.name)).forEach(r => src.push({ name: r.name, blob: r.blob })));
+  }
+  extra.forEach(f => src.push({ name: f.name, blob: f }));
+  const out = await PDFLib.PDFDocument.create();
+  const notes = [];
+  let students = 0;
+  for (let i = 0; i < src.length; i++) {
+    msg(`পাতা নেওয়া হচ্ছে… ${i + 1} / ${src.length}`);
+    let doc;
+    try { doc = await PDFLib.PDFDocument.load(await src[i].blob.arrayBuffer(), { ignoreEncryption: true }); }
+    catch (e) { notes.push(`${src[i].name}: খোলা যায়নি`); continue; }
+    const n = doc.getPageCount(), count = Math.floor(n / per);
+    if (n % per) notes.push(`${src[i].name}: ${n} পাতা — শেষে ${n % per}টা পাতা বাড়তি, বাদ দিলাম`);
+    const idx = [];
+    for (let k = 0; k < count; k++) for (const p of pages) idx.push(k * per + p - 1);
+    (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
+    students += count;
+  }
+  if (!out.getPageCount()) { msg("কোনো পাতা নেওয়া গেল না। " + notes.join("; ")); return null; }
+  msg("PDF বানানো হচ্ছে…");
+  const bytes = await out.save();
+  const label = picked.length ? picked.map(k => k.replace("|", "-")).join(" ") : (clsFromName(src[0].name) ? `${clsFromName(src[0].name)}-${secFromName(src[0].name)}` : "Cards");
+  const name = `Class ${label} - pages ${pages.join(",")}.pdf`;
+  const info = `${students} জন ছাত্র × ${pages.length} পাতা = ${out.getPageCount()} পাতা` + (notes.length ? " — " + notes.join("; ") : "");
+  return { url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), name, info };
+}
+async function doExtract(print) {
+  $("xGo").disabled = $("xPrint").disabled = true;
   try {
-    const out = await PDFLib.PDFDocument.create();
-    const notes = [];
-    let students = 0;
-    for (const f of files) {
-      msg(`${f.name} খোলা হচ্ছে…`);
-      let src;
-      try { src = await PDFLib.PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); }
-      catch (e) { notes.push(`${f.name}: খোলা যায়নি`); continue; }
-      const n = src.getPageCount(), count = Math.floor(n / per);
-      if (n % per) notes.push(`${f.name}: ${n} পাতা — ${per} পাতা করে ধরলে শেষে ${n % per}টা পাতা বাড়তি, বাদ দিলাম`);
-      const idx = [];
-      for (let k = 0; k < count; k++) for (const p of pages) idx.push(k * per + p - 1);
-      const copied = await out.copyPages(src, idx);
-      copied.forEach(pg => out.addPage(pg));
-      students += count;
+    const r = await buildExtract(); if (!r) return;
+    if (print) {
+      // load into a hidden frame and open the print box; if the browser blocks that, open the PDF in a new tab (print from there)
+      const fr = $("xFrame");
+      fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(r.url, "_blank"); } };
+      fr.src = r.url;
+      $("xMsg").textContent = `✔ প্রিন্টের জন্য খোলা হচ্ছে: ${r.info}। প্রিন্টের ঘর না এলে `;
+      const a = document.createElement("a"); a.href = r.url; a.target = "_blank"; a.textContent = "এখানে টিপে PDF খুলে প্রিন্ট করুন";
+      $("xMsg").appendChild(a);
+    } else {
+      const a = document.createElement("a"); a.href = r.url; a.download = r.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      $("xMsg").textContent = `✔ নামানো হলো: ${r.name} — ${r.info}`;
     }
-    if (!out.getPageCount()) { msg("কোনো পাতা নেওয়া গেল না। " + notes.join("; ")); return; }
-    msg("PDF বানানো হচ্ছে…");
-    const bytes = await out.save();
-    const cm = files[0].name.match(/Class[-_ ]?([IVX]{1,4})[-_ ]([A-Z])(?![A-Za-z])/i);
-    const base = cm ? `Class ${cm[1].toUpperCase()}${files.length > 1 ? "" : " " + cm[2].toUpperCase()}` : "Cards";
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-    a.download = `${base} - pages ${pages.join(",")}.pdf`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    msg(`✔ নামানো হলো: ${students} জন ছাত্র × ${pages.length} পাতা = ${out.getPageCount()} পাতার PDF (${a.download})` + (notes.length ? " — " + notes.join("; ") : ""));
-  } catch (e) { msg("সমস্যা হয়েছে: " + (e && e.message ? e.message : e)); }
-  finally { $("xGo").disabled = false; }
-});
+  } catch (e) { $("xMsg").textContent = "সমস্যা হয়েছে: " + (e && e.message ? e.message : e); }
+  finally { $("xGo").disabled = $("xPrint").disabled = false; }
+}
+$("xGo").addEventListener("click", () => doExtract(false));
+$("xPrint").addEventListener("click", () => doExtract(true));
 
 // ---------- run ----------
 let busy = false, schoolTried = false;
@@ -1695,6 +1783,7 @@ async function runFiles(files) {
   out.forEach(s => s.savedAt = today);
   lastBatch = out;
   activeCls = bc;
+  keepPdfs(files, bc, by, f => secFromName(f.name) || mode(out.filter(st => st.sec && String(st.file || "").startsWith(f.name)).map(st => st.sec)));
   save();
   draw();
   $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।" +
