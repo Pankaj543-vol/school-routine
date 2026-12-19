@@ -189,6 +189,10 @@
       <span class="small">(খালি রাখলে সবাই। যেমন 1 থেকে 40, তারপর 41 থেকে 80)</span>
     </div>
     <div class="row" style="margin-top:10px">
+      <label style="font-size:15px"><input type="checkbox" id="xBW" checked> <b>সাদা-কালো করে দিন</b> <span class="small">(রঙিন কার্ডের হালকা রং সাদা, লেখা কালো — সাদা-কালো প্রিন্টারে পরিষ্কার আসে)</span></label>
+      <label class="small">কালি <select id="xDark" style="font-size:14px"><option value="0">স্বাভাবিক</option><option value="1" selected>গাঢ়</option><option value="2">খুব গাঢ়</option></select></label>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button id="xPrint" class="smallbtn" style="background:#1d4ed8;color:#fff;font-size:16px">🖨️ প্রিন্ট করুন</button>
       <button id="xGo" class="smallbtn" style="background:#157a3c;color:#fff;font-size:16px">📄 PDF নামান</button>
     </div>
@@ -882,6 +886,7 @@ function drawSaved() {
     const k = b.dataset.del;
     if (!confirm(`Class ${k}-এর জমা ফল মুছে দেবেন? (আবার PDF দিয়ে করা যাবে)`)) return;
     students = students.filter(s => keyOf(s) !== k);
+    { const m = String(k).match(/^(.*)-([^-]+)$/); if (m) dropPdfs(m[1], m[2]); }
     if (!students.some(s => (s.cls || "?") === activeCls)) activeCls = students.length ? (students[0].cls || "?") : "";
     save(); draw();
   }));
@@ -913,6 +918,7 @@ function drawStore() {
     const c = b.dataset.d;
     if (!confirm(`Class ${c}-এর সব সেকশনের ফল মুছে দেবেন?\n(শুধু একটা সেকশন মুছতে চাইলে নিচের "জমা আছে" অংশে সেই সেকশনের মুছুন টিপুন)`)) return;
     students = students.filter(s => (s.cls || "?") !== c);
+    dropPdfs(c, null);
     if (activeCls === c) activeCls = students.length ? (students[0].cls || "?") : "";
     save(); draw();
   }));
@@ -1500,6 +1506,8 @@ try {
   const X = JSON.parse(localStorage.getItem("resultRankTool.extract") || "{}");
   if (X.per) $("xPer").value = X.per;
   if (X.pages) $("xPages").value = X.pages;
+  if (X.bw != null) $("xBW").checked = !!X.bw;
+  if (X.dark != null) $("xDark").value = X.dark;
 } catch (e) {}
 // ---- PDFs kept in the browser (IndexedDB) so they need not be given again ----
 const PDB = { db: null };
@@ -1539,6 +1547,14 @@ async function keepPdfs(files, cls, year, secOf) {
     await pdbDo(st => { gone.forEach(o => st.delete(o.id)); recs.forEach(r => st.add(r)); });
   } catch (e) { console.warn("PDF জমা রাখা গেল না", e); }
   await drawSavedPdfs();
+}
+// when a result is deleted, its kept PDFs go too (sec null = all sections of the class)
+async function dropPdfs(cls, sec) {
+  try {
+    const all = await pdbAll();
+    await pdbDo(st => all.filter(r => r.cls === cls && (sec == null || r.sec === sec)).forEach(r => st.delete(r.id)));
+  } catch (e) {}
+  drawSavedPdfs();
 }
 const romanIdx = c => { const i = ROMAN.indexOf(c); return i < 0 ? 99 : i; };
 async function drawSavedPdfs() {
@@ -1596,7 +1612,7 @@ async function buildExtract() {
   if (per < 1) { msg("প্রতি ছাত্রের কার্ড কত পাতার, লিখুন (যেমন 6)।"); return null; }
   if (bad.length) { msg(`কার্ড ${per} পাতার, তাই ${bad.join(", ")} নম্বর পাতা হয় না। 1 থেকে ${per}-এর মধ্যে লিখুন।`); return null; }
   if (!pages.length) { msg("কোন পাতাগুলো চাই লিখুন, যেমন: 3,4,5"); return null; }
-  try { localStorage.setItem("resultRankTool.extract", JSON.stringify({ per, pages: $("xPages").value })); } catch (e) {}
+  try { localStorage.setItem("resultRankTool.extract", JSON.stringify({ per, pages: $("xPages").value, bw: $("xBW").checked, dark: $("xDark").value })); } catch (e) {}
   // sources: saved PDFs of the ticked class-sections (class, section, then file name in number order), then any extra files
   const src = [];
   if (picked.length) {
@@ -1618,6 +1634,7 @@ async function buildExtract() {
     });
     return m;
   };
+  const bw = $("xBW").checked;
   const out = await PDFLib.PDFDocument.create();
   const notes = [];
   let picked_n = 0, guessed = false; const pos = {};   // cards seen so far in each class-section
@@ -1637,7 +1654,10 @@ async function buildExtract() {
       for (const p of pages) idx.push(k * per + p - 1);
       picked_n++;
     }
-    if (idx.length) (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
+    if (idx.length) {
+      if (bw) await addBW(out, src[i].blob, idx, msg, i, src.length);
+      else (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
+    }
     pos[src[i].key] = before + count;
   }
   if (!out.getPageCount()) { msg((from || to) ? `রোল ${from || 1} থেকে ${to || "শেষ"}-এর মধ্যে কোনো ছাত্র পাওয়া গেল না।` : "কোনো পাতা নেওয়া গেল না। " + notes.join("; ")); return null; }
@@ -1649,6 +1669,36 @@ async function buildExtract() {
   if (guessed && (from || to)) notes.push("কিছু PDF-এর রোল র‍্যাংকের ফলে নেই — সেখানে কার্ডের ক্রম (১ম কার্ড = রোল 1) ধরা হয়েছে");
   const info = `${picked_n} জন ছাত্র × ${pages.length} পাতা = ${out.getPageCount()} পাতা` + (notes.length ? " — " + notes.join("; ") : "");
   return { url: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), name, info };
+}
+// page -> black & white picture: light colour (backgrounds, tints) becomes white, writing becomes black
+async function addBW(out, blob, idx, msg, fi, fn) {
+  const dark = +$("xDark").value || 0;
+  const lo = [40, 70, 95][dark], hi = [215, 205, 195][dark];          // grey below lo = black, above hi = white
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = v <= lo ? 0 : v >= hi ? 255 : Math.round((v - lo) * 255 / (hi - lo));
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  try {
+    const cv = document.createElement("canvas"), cx = cv.getContext("2d");
+    for (let j = 0; j < idx.length; j++) {
+      msg(`সাদা-কালো করা হচ্ছে… PDF ${fi + 1}/${fn}, পাতা ${j + 1}/${idx.length}`);
+      const page = await pdf.getPage(idx[j] + 1);
+      const v1 = page.getViewport({ scale: 1 }), sc = 200 / 72, vp = page.getViewport({ scale: sc });
+      cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+      for (let q = 0; q < d.length; q += 4) {
+        const g = lut[(d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8];
+        d[q] = d[q + 1] = d[q + 2] = g;
+      }
+      cx.putImageData(im, 0, 0);
+      const jpg = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
+      const img = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+      const pg = out.addPage([v1.width, v1.height]);
+      pg.drawImage(img, { x: 0, y: 0, width: v1.width, height: v1.height });
+      page.cleanup();
+    }
+  } finally { pdf.destroy(); }
 }
 async function doExtract(print) {
   $("xGo").disabled = $("xPrint").disabled = true;
