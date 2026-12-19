@@ -1535,12 +1535,12 @@ function pdbDo(fn) {
 function secFromName(n) { const m = String(n).match(/Class[-_ ]?[IVX]{1,4}[-_ ]([A-Z]{1,2})(?![A-Za-z])/i); return m ? m[1].toUpperCase() : ""; }
 function clsFromName(n) { const m = String(n).match(/Class[-_ ]?([IVX]{1,4})(?![A-Za-z])/i); return m ? m[1].toUpperCase() : ""; }
 // keep these PDFs; older ones of the same class+section (or an older year of the class) are replaced
-async function keepPdfs(files, cls, year, secOf) {
+async function keepPdfs(files, cls, year, secOf, manual) {
   try {
     const recs = [];
     for (const f of files) {
       const c = cls || clsFromName(f.name) || "?";
-      recs.push({ cls: c, sec: (secOf && secOf(f)) || secFromName(f.name) || "?", year: year || yearFrom(f.name) || "", name: f.name, blob: new Blob([await f.arrayBuffer()], { type: "application/pdf" }) });
+      recs.push({ cls: c, sec: (secOf && secOf(f)) || secFromName(f.name) || "?", year: year || yearFrom(f.name) || "", name: f.name, manual: !!manual, blob: new Blob([await f.arrayBuffer()], { type: "application/pdf" }) });
     }
     const old = await pdbAll();
     const gone = old.filter(o => recs.some(r => r.cls === o.cls && (r.sec === o.sec || (r.year && o.year && r.year !== o.year) || r.name === o.name)));
@@ -1559,12 +1559,18 @@ async function dropPdfs(cls, sec) {
 const romanIdx = c => { const i = ROMAN.indexOf(c); return i < 0 ? 99 : i; };
 async function drawSavedPdfs() {
   let all = [];
-  try { all = await pdbAll(); } catch (e) { $("xSaved").textContent = "এই ব্রাউজারে PDF জমা রাখা যাচ্ছে না — নিচে PDF দিন।"; return; }
+  try {
+    all = await pdbAll();
+    // PDFs kept by ranking whose result is no longer saved (deleted) are removed
+    const have = new Set(students.map(st => (st.cls || "?") + "|" + (st.sec || "?")));
+    const orphan = all.filter(r => !r.manual && !have.has(r.cls + "|" + r.sec));
+    if (orphan.length) { await pdbDo(st => orphan.forEach(r => st.delete(r.id))); all = all.filter(r => !orphan.includes(r)); }
+  } catch (e) { $("xSaved").textContent = "এই ব্রাউজারে PDF জমা রাখা যাচ্ছে না — নিচে PDF দিন।"; return; }
   if (!all.length) { $("xSaved").innerHTML = "<b style=\"color:#b45309\">এখনো কোনো PDF জমা নেই।</b> আজকের আগে র‍্যাংক করা ক্লাসের PDF জমা হয়নি — নিচের ধূসর বোতাম টিপে সেই ক্লাসের PDF একবার দিন। এরপর এখানে টিক-ঘর হয়ে থাকবে।"; return; }
   const g = {};
   all.forEach(r => { const k = r.cls + "|" + r.sec; (g[k] = g[k] || { cls: r.cls, sec: r.sec, year: r.year, n: 0 }).n++; });
   const keys = Object.keys(g).sort((a, b) => romanIdx(g[a].cls) - romanIdx(g[b].cls) || g[a].sec.localeCompare(g[b].sec));
-  $("xSaved").innerHTML = keys.map(k => `<label style="display:inline-block;margin:3px 14px 3px 0;font-size:15px"><input type="checkbox" class="xPick" value="${esc(k)}"> Class ${esc(g[k].cls)}-${esc(g[k].sec)}${g[k].year ? " (" + esc(g[k].year) + ")" : ""} <span class="small">· ${g[k].n}টা PDF</span> <a href="#" class="xDel" data-k="${esc(k)}" title="জমা PDF মুছুন" style="text-decoration:none">🗑</a></label>`).join("");
+  $("xSaved").innerHTML = keys.map(k => `<label style="display:inline-block;margin:3px 14px 3px 0;font-size:15px"><input type="checkbox" class="xPick" value="${esc(k)}"> Class ${esc(g[k].cls)}-${esc(g[k].sec)}${g[k].year ? " (" + esc(g[k].year) + ")" : ""} <span class="small">· ${g[k].n}টা PDF</span> <button class="xDel del" data-k="${esc(k)}" title="জমা PDF মুছুন">মুছুন</button></label>`).join("");
 }
 $("xSaved").addEventListener("click", async e => {
   const a = e.target.closest(".xDel"); if (!a) return;
@@ -1586,7 +1592,7 @@ $("xFiles").addEventListener("change", async e => {
   const fromResult = f => { const st = students.find(x => String(x.file || "").startsWith(f.name) && x.cls); return st || {}; };
   const groups = {};
   fs.forEach(f => { const c = clsFromName(f.name) || fromResult(f).cls || "?"; (groups[c] = groups[c] || []).push(f); });
-  for (const c in groups) await keepPdfs(groups[c], c, null, f => secFromName(f.name) || fromResult(f).sec || "?");
+  for (const c in groups) await keepPdfs(groups[c], c, null, f => secFromName(f.name) || fromResult(f).sec || "?", true);
   const keys = new Set(fs.map(f => (clsFromName(f.name) || fromResult(f).cls || "?") + "|" + (secFromName(f.name) || fromResult(f).sec || "?")));
   document.querySelectorAll(".xPick").forEach(x => { if (keys.has(x.value)) x.checked = true; });
   $("xNames").textContent = `✔ ${fs.length}টা PDF জমা রাখা হলো ও টিক দেওয়া হলো — এবার প্রিন্ট বা PDF নামান টিপুন। পরের বার আর দিতে হবে না।`;
