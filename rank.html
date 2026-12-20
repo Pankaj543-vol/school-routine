@@ -251,6 +251,11 @@ const inGroup = c => GCLS.includes(c);
       if (HI.includes(lo.activeCls)) lo.activeCls = ""; if (hi.activeCls && !HI.includes(hi.activeCls)) hi.activeCls = "";
       localStorage.setItem(K, JSON.stringify(lo)); localStorage.setItem(K + ".hi", JSON.stringify(hi));
     }
+    // a taught card already there is used on its side unless another was chosen
+    ["", ".hi"].forEach(sx => {
+      const tl = JSON.parse(localStorage.getItem(T + sx) || "[]") || [];
+      if (tl.length && localStorage.getItem("resultRankTool.tplSel" + sx) == null) localStorage.setItem("resultRankTool.tplSel" + sx, String(tl.length - 1));
+    });
     if (localStorage.getItem(T + ".hi") == null) {
       const tl = JSON.parse(localStorage.getItem(T) || "[]") || [];
       localStorage.setItem(T + ".hi", JSON.stringify(tl.filter(t => HI.includes(t.cls))));
@@ -1403,10 +1408,9 @@ async function readSubjBox(pdf, pageNo, b, worker) {
   return trimSubj(out);
 }
 // rows with a name but no mark before the first / after the last marked row are headings or notes, not subjects
+// (a name split over two lines, e.g. "GEOGRAPHY AND / ENVIRONMENT", leaves a line with no mark — it is not a subject either)
 function trimSubj(o) {
-  while (o.length && o[0].p == null) o.shift();
-  while (o.length && o[o.length - 1].p == null) o.pop();
-  return o;
+  return o.filter(r => r.p != null);
 }
 // read a box and understand it; if that fails, read it once more at double size
 async function readField(pdf, pageNo, b, worker, k) {
