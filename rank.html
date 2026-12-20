@@ -817,7 +817,17 @@ function dInfo(s) {
   const miss = s.subj.filter(x => x.p == null).length;
   return { unknown: false, miss, n: ds.length, names: s.subj.map((x, i) => (x.p != null && x.p < r.cut) ? subjName(s.cls, i, x.n) : null).filter(Boolean), down: ds.length >= r.min };
 }
+// below the minimum total set in the D rule: goes after everyone, whatever the D count
+function belowMin(s) {
+  const r = ruleOf(s.cls);
+  if (!r || !(r.minTot > 0) || s.total == null) return false;
+  if (r.minUnit === "pct") { const F = classFullOf(s.cls) || s.full; return F ? s.total / F * 100 < r.minTot : false; }
+  return s.total < r.minTot;
+}
 function rankCmp(a, b) {
+  const la = belowMin(a), lb = belowMin(b);
+  if (la !== lb) return la ? 1 : -1;
+  if (la) return (b.total - a.total) || (a.roll - b.roll);   // the lowest group: total only
   const da = dInfo(a), db = dInfo(b);
   if (da && db) {
     if (da.down !== db.down) return da.down ? 1 : -1;
@@ -835,13 +845,14 @@ function drawRules() {
     <span><input id="rMin" type="number" min="1" max="15" value="${r.min}" style="width:45px"> বা তার বেশি বিষয়ে D হলে → পাস করা সবার পরে রোল</span>
     <label><input type="checkbox" id="rShow" ${r.showD ? "checked" : ""}> Excel-এ D কলাম দেখাবে</label>
     <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>
+    <span>টোটাল <input id="rLow" type="number" min="0" max="2000" step="any" value="${r.minTot || 0}" style="width:65px"> <select id="rLowU"><option value="marks"${r.minUnit !== "pct" ? " selected" : ""}>নম্বর</option><option value="pct"${r.minUnit === "pct" ? " selected" : ""}>%</option></select> এর কম হলে → D যতই কম হোক, সবার শেষে রোল (0 = বন্ধ)</span>
     <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে (টোটাল যতই হোক), তারপর টোটাল</option></select></span>
     <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
   const upd = () => {
-    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked };
+    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked, minTot: Math.max(0, parseFloat($("rLow").value) || 0), minUnit: $("rLowU").value };
     saveRules(); draw();
   };
-  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow"].forEach(id => $(id).addEventListener("change", upd));
+  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow", "rLow", "rLowU"].forEach(id => $(id).addEventListener("change", upd));
 }
 
 // subject names as read can be rough ("Seography"); match them to the usual subject names
