@@ -75,9 +75,16 @@
 </style>
 </head>
 <body>
+<style>
+  .gtabs { display: flex; gap: 10px; margin: 10px 0 6px; flex-wrap: wrap; }
+  .gtabs a { flex: 1; min-width: 160px; text-align: center; padding: 10px; border-radius: 10px; font-size: 20px; font-weight: bold; text-decoration: none; background: #fff; color: #333; border: 3px solid #bbb; }
+  .gtabs a small { font-size: 13px; font-weight: normal; }
+  .gtabs a.on { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+</style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
   <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল</h1>
+  <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
     কম্পিউটারে: Chrome-এর ওপরে ডানদিকে <b>⋮</b> → <b>Cast, save and share</b> → <b>Install page as app…</b> → <b>Install</b><br>
@@ -85,7 +92,7 @@
 </header>
 <main>
   <div class="card" id="storeCard">
-    <h2>জমা থাকা রেজাল্ট (Class V – XII)</h2>
+    <h2>জমা থাকা রেজাল্ট (<span class="gname"></span>)</h2>
     <div id="store"></div>
     <div class="row" style="margin-top:10px">
       <button id="bkBtn" class="smallbtn">সব রেজাল্টের ব্যাকআপ নিন</button>
@@ -221,7 +228,40 @@
   </div>
 </div>
 <script>
+// ---------- two separate sides: Class V–VIII (6-page cards) and Class IX–XII (1-page cards) ----------
+// each side has its own saved results, settings, taught cards and kept PDFs
+const GROUP = (() => {
+  let g = new URLSearchParams(location.search).get("g");
+  try { if (g === "hi" || g === "lo") localStorage.setItem("resultRankTool.group", g); else g = localStorage.getItem("resultRankTool.group"); } catch (e) {}
+  return g === "hi" ? "hi" : "lo";
+})();
+const GCLS = GROUP === "hi" ? ["IX", "X", "XI", "XII"] : ["V", "VI", "VII", "VIII"];
+const GNAME = GROUP === "hi" ? "Class IX – XII" : "Class V – VIII";
+const GK = k => GROUP === "hi" ? k + ".hi" : k;
+const inGroup = c => GCLS.includes(c);
+// first time: results and taught cards saved together earlier are shared out to their own side
+(function splitOld() {
+  try {
+    const HI = ["IX", "X", "XI", "XII"], K = "resultRankTool.v1", T = "resultRankTool.templates";
+    const lo = JSON.parse(localStorage.getItem(K) || "null") || { students: [] }, hi = JSON.parse(localStorage.getItem(K + ".hi") || "null") || { students: [] };
+    const toHi = (lo.students || []).filter(x => HI.includes(x.cls)), toLo = (hi.students || []).filter(x => !HI.includes(x.cls));
+    if (toHi.length || toLo.length) {
+      lo.students = (lo.students || []).filter(x => !HI.includes(x.cls)).concat(toLo);
+      hi.students = (hi.students || []).filter(x => HI.includes(x.cls)).concat(toHi);
+      if (HI.includes(lo.activeCls)) lo.activeCls = ""; if (hi.activeCls && !HI.includes(hi.activeCls)) hi.activeCls = "";
+      localStorage.setItem(K, JSON.stringify(lo)); localStorage.setItem(K + ".hi", JSON.stringify(hi));
+    }
+    if (localStorage.getItem(T + ".hi") == null) {
+      const tl = JSON.parse(localStorage.getItem(T) || "[]") || [];
+      localStorage.setItem(T + ".hi", JSON.stringify(tl.filter(t => HI.includes(t.cls))));
+      localStorage.setItem(T, JSON.stringify(tl.filter(t => !HI.includes(t.cls))));
+    }
+  } catch (e) {}
+})();
 pdfjsLib.GlobalWorkerOptions.workerSrc = "rank-lib/pdf.worker.min.js";
+document.getElementById(GROUP === "hi" ? "gHi" : "gLo").classList.add("on");
+document.querySelectorAll(".gname").forEach(x => x.textContent = GNAME);
+document.title = "Result Rank Tool — " + GNAME;
 // the picture-reading engine and its English data come from this same site (works where outside sites are slow or blocked)
 async function makeWorker(onMsg) {
   const make = Tesseract.createWorker("eng", 1, {
@@ -716,7 +756,7 @@ function finalize(students) {
 }
 
 // ---------- saved results (kept in this computer's Chrome) ----------
-const STORE = "resultRankTool.v1";
+const STORE = GK("resultRankTool.v1");
 let activeCls = "";
 let lastBatch = [];
 function save() {
@@ -776,7 +816,8 @@ function rankCmp(a, b) {
   const da = dInfo(a), db = dInfo(b);
   if (da && db) {
     if (da.down !== db.down) return da.down ? 1 : -1;
-    if (da.down && ruleOf(a.cls).order === "fewer" && da.n !== db.n) return da.n - db.n;
+    // "fewer D first": whoever has fewer D comes first, however high the other's total
+    if (ruleOf(a.cls).order === "fewer" && da.n !== db.n) return da.n - db.n;
   }
   return (b.total - a.total) || (a.roll - b.roll);
 }
@@ -789,7 +830,7 @@ function drawRules() {
     <span><input id="rMin" type="number" min="1" max="15" value="${r.min}" style="width:45px"> বা তার বেশি বিষয়ে D হলে → পাস করা সবার পরে রোল</span>
     <label><input type="checkbox" id="rShow" ${r.showD ? "checked" : ""}> Excel-এ D কলাম দেখাবে</label>
     <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>
-    <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে, তারপর টোটাল</option></select></span>
+    <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে (টোটাল যতই হোক), তারপর টোটাল</option></select></span>
     <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
   const upd = () => {
     rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked };
@@ -894,8 +935,8 @@ function drawSaved() {
 
 function fmtDate(d) { return d ? d.split("-").reverse().join("-") : ""; }
 function drawStore() {
-  const extra = [...new Set(students.map(s => s.cls || "?"))].filter(c => !ROMAN.slice(4).includes(c));
-  const rows = ROMAN.slice(4).concat(extra);    // V … XII, then anything else that was saved
+  const extra = [...new Set(students.map(s => s.cls || "?"))].filter(c => !GCLS.includes(c));
+  const rows = GCLS.concat(extra);    // V … XII, then anything else that was saved
   let h = '<table><tr><th>Class</th><th>সাল</th><th>Section</th><th>ছাত্র</th><th>শেষ কবে</th><th></th></tr>';
   for (const c of rows) {
     const list = students.filter(s => (s.cls || "?") === c);
@@ -1037,7 +1078,7 @@ function draw() {
       h += `<tr class="${s.status}">
         <td class="num"><input data-i="${idx}" data-k="sec" value="${esc(s.sec)}" style="width:40px"></td>
         <td class="num"><input data-i="${idx}" data-k="roll" value="${esc(s.roll)}"></td>
-        <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>${(() => { const d = dInfo(s); if (!d) return ""; if (d.unknown) return '<td class="small">PDF আবার দিন</td>'; return `<td class="dcell">${d.n ? d.n + " (" + esc(d.names.join(", ")) + ")" : ""}${d.down ? "<br>⬇ নিচে" : ""}${d.miss ? `<div class="small" style="color:#a60">${d.miss}টা বিষয়ের নাম্বার পড়া যায়নি — দেখে নিন</div>` : ""}</td>`; })()}
+        <td><input data-i="${idx}" data-k="name" value="${esc(s.name)}"></td>${(() => { const d = dInfo(s); if (!d) return ""; if (d.unknown) return '<td class="small" style="color:#a60">বিষয়ের নাম্বার পড়া যায়নি</td>'; return `<td class="dcell">${d.n ? d.n + " (" + esc(d.names.join(", ")) + ")" : ""}${d.down ? "<br>⬇ নিচে" : ""}${d.miss ? `<div class="small" style="color:#a60">${d.miss}টা বিষয়ের নাম্বার পড়া যায়নি — দেখে নিন</div>` : ""}</td>`; })()}
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
@@ -1233,7 +1274,7 @@ async function downloadExcel() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 $("dl").addEventListener("click", () => downloadExcel().catch(e => alert("Excel বানাতে সমস্যা: " + e.message)));
-ROMAN.forEach(r => { const o = document.createElement("option"); o.value = o.textContent = r; $("clsSel").appendChild(o); });
+GCLS.forEach(r => { const o = document.createElement("option"); o.value = o.textContent = r; $("clsSel").appendChild(o); });
 try { $("showOld").checked = localStorage.getItem("resultRankTool.showOld") === "1"; } catch (e) {}
 $("showOld").addEventListener("change", () => { try { localStorage.setItem("resultRankTool.showOld", $("showOld").checked ? "1" : "0"); } catch (e) {} draw(); });
 // card-layout boxes: fill the page choices and remember what was chosen
@@ -1244,11 +1285,11 @@ for (let n = 1; n <= 10; n++) {
   $("schPg").add(new Option(n + " নম্বর পাতায়", n));
 }
 try {
-  const LY = JSON.parse(localStorage.getItem("resultRankTool.layout") || "{}");
+  const LY = JSON.parse(localStorage.getItem(GK("resultRankTool.layout")) || "{}");
   ["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => { if (LY[id] != null) $(id).value = LY[id]; });
 } catch (e) {}
 ["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => $(id).addEventListener("change", () => {
-  try { localStorage.setItem("resultRankTool.layout", JSON.stringify({ perStu: $("perStu").value, pageNo: $("pageNo").value, namePg: $("namePg").value, dPg: $("dPg").value, schPg: $("schPg").value })); } catch (e) {}
+  try { localStorage.setItem(GK("resultRankTool.layout"), JSON.stringify({ perStu: $("perStu").value, pageNo: $("pageNo").value, namePg: $("namePg").value, dPg: $("dPg").value, schPg: $("schPg").value })); } catch (e) {}
 }));
 // changing the Class box after reading: moves the last read batch to that class
 $("clsSel").addEventListener("change", () => {
@@ -1257,7 +1298,7 @@ $("clsSel").addEventListener("change", () => {
 });
 
 // ---------- taught cards: boxes drawn once on a sample card ----------
-const TPLKEY = "resultRankTool.templates";
+const TPLKEY = GK("resultRankTool.templates");
 const TFIELDS = [
   { k: "name", t: "নাম", c: "#1e8e3e" }, { k: "roll", t: "রোল", c: "#1a73e8" }, { k: "total", t: "টোটাল (যেমন 6 / 1400)", c: "#e8710a" },
   { k: "pct", t: "শতকরা", c: "#9334e6" }, { k: "subj", t: "বিষয়ের শতকরা বা গ্রেড কলাম (D-এর জন্য)", c: "#d93025" }, { k: "school", t: "স্কুলের নাম", c: "#5f6368" }
@@ -1270,7 +1311,7 @@ function fillTplSel(sel) {
   s.length = 1;
   templates.forEach((t, i) => s.add(new Option(t.name, String(i))));
   s.value = templates[cur] ? String(cur) : "";
-  try { localStorage.setItem("resultRankTool.tplSel", s.value); } catch (e) {}
+  try { localStorage.setItem(GK("resultRankTool.tplSel"), s.value); } catch (e) {}
 }
 // read what is inside one box: the PDF's own text if it has any, else the picture
 async function readBox(pdf, pageNo, b, worker, W2 = 1600) {
@@ -1296,8 +1337,80 @@ async function readBox(pdf, pageNo, b, worker, W2 = 1600) {
   cut.width = cut.height = 0;
   return t.trim();
 }
+// one subject row -> {n, p, g}: name from the letters at the start, then the row's % or grade (D, C, B+ …)
+function parseSubjRow(line, i) {
+  line = String(line || "").replace(/(\d)\s*[.,]\s+(\d)/g, "$1.$2").trim();
+  if (!line) return null;
+  const pm = [...line.matchAll(/(\d{1,3}(?:\.\d+)?)\s*%/g)].pop();
+  let pct = pm ? parseFloat(pm[1]) : null;
+  if (pct != null && !(pct >= 0 && pct <= 100)) pct = null;
+  const toks = line.toUpperCase().replace(/[|()\[\]]/g, " ").split(/\s+/).filter(Boolean);
+  let g = null;
+  for (let j = toks.length - 1; j >= Math.max(0, toks.length - 2); j--) {
+    const t = toks[j].replace(/T$/, "+");
+    if (/^(AA|A\+|A|B\+|B|C|D)$/.test(t)) { g = t; break; }
+  }
+  const words = [];
+  for (const w of line.split(/\s+/)) { if (/\d|%/.test(w)) break; if (/^ab$/i.test(w)) break; words.push(w); }
+  let name = words.join(" ").replace(/[^A-Za-z& ]/g, " ").replace(/\s+/g, " ").trim();
+  if (pct == null && g == null) return name.replace(/[^A-Za-z]/g, "").length >= 4 && !/subject|percentage|grade|total|term/i.test(name) ? { n: name, p: null } : null;
+  if (name.replace(/[^A-Za-z]/g, "").length < 3 || /^(AA|A|B|C|D)$/i.test(name)) name = "Subject " + (i + 1);
+  // grade D means below the pass mark even if the % was misread
+  const p = g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : (pct != null ? pct : GRADES[g]);
+  return { n: name, p, g };
+}
+// the taught subject box: cut it into its rows (by the white gaps) and read each row alone, so no row is skipped
+async function readSubjBox(pdf, pageNo, b, worker) {
+  if (pageNo < 1 || pageNo > pdf.numPages) return [];
+  const page = await pdf.getPage(pageNo), v1 = page.getViewport({ scale: 1 });
+  const W = 1600, H = v1.height * 1600 / v1.width;
+  const pt = await pageText(pdf, pageNo);
+  if (pt) {
+    const X0 = b.x * W, Y0 = b.y * H, X1 = (b.x + b.w) * W, Y1 = (b.y + b.h) * H;
+    const its = pt.items.filter(i => { const cx = (i.x0 + i.x1) / 2, cy = (i.y0 + i.y1) / 2; return cx >= X0 && cx <= X1 && cy >= Y0 && cy <= Y1; });
+    if (its.length) { const o = []; groupLines(its).text.split("\n").forEach(l => { const r = parseSubjRow(l, o.length); if (r) o.push(r); }); if (o.some(r => r.p != null)) return trimSubj(o); }
+  }
+  const band = await renderBand(pdf, pageNo, 3200, Math.max(0, b.y - 0.002), Math.min(1, b.y + b.h + 0.002), true);
+  const sx = Math.max(0, Math.round((b.x - 0.002) * band.width)), sw = Math.min(band.width - sx, Math.round((b.w + 0.004) * band.width));
+  const cx = band.getContext("2d"), d = cx.getImageData(sx, 0, sw, band.height).data;
+  // dark share of every pixel line; table rules (mostly dark) count as gaps
+  const ink = [];
+  for (let y = 0; y < band.height; y++) {
+    let n = 0; for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4] < 128) n++;
+    ink.push(n / sw);
+  }
+  const rows = [];
+  let y0 = -1;
+  for (let y = 0; y <= band.height; y++) {
+    const on = y < band.height && ink[y] > 0.002 && ink[y] < 0.5;
+    if (on && y0 < 0) y0 = y;
+    if (!on && y0 >= 0) { if (y - y0 >= 12) rows.push([y0, y]); y0 = -1; }
+  }
+  const out = [];
+  await worker.setParameters({ tessedit_pageseg_mode: "7" });
+  try {
+    for (const [a, z] of rows) {
+      const cut = document.createElement("canvas");
+      cut.width = sw + 40; cut.height = z - a + 30;
+      const c2 = cut.getContext("2d"); c2.fillStyle = "#fff"; c2.fillRect(0, 0, cut.width, cut.height);
+      c2.drawImage(band, sx, a, sw, z - a, 20, 15, sw, z - a);
+      const t = (await worker.recognize(cut)).data.text;
+      cut.width = cut.height = 0;
+      const r = parseSubjRow(t, out.length);
+      if (r) out.push(r);
+    }
+  } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); band.width = band.height = 0; }
+  return trimSubj(out);
+}
+// rows with a name but no mark before the first / after the last marked row are headings or notes, not subjects
+function trimSubj(o) {
+  while (o.length && o[0].p == null) o.shift();
+  while (o.length && o[o.length - 1].p == null) o.pop();
+  return o;
+}
 // read a box and understand it; if that fails, read it once more at double size
 async function readField(pdf, pageNo, b, worker, k) {
+  if (k === "subj") return readSubjBox(pdf, pageNo, b, worker);
   const ok = v => v != null && !(Array.isArray(v) && !v.length);
   let v = parseField(k, await readBox(pdf, pageNo, b, worker, 1600));
   if (!ok(v)) v = parseField(k, await readBox(pdf, pageNo, b, worker, 3200));
@@ -1368,7 +1481,7 @@ async function readTplCard(pdf, base, T, worker, file) {
   if (got.school) { schoolTried = true; $("school").value = got.school; try { localStorage.setItem("resultRankTool.school", got.school); } catch (e) {} }
   s.name = got.name || "";
   s.roll = got.roll != null ? got.roll : null;
-  if (got.subj) s.subj = got.subj;
+  if (got.subj && got.subj.length) s.subj = got.subj;
   const pp = got.pct || null;
   const tt = (got.total && tplTotal(got.total.toks, pp ? pp.p : null, pp ? pp.dec : 0)) || {};
   s.totText = got.total ? got.total.toks.join(" ") : "";
@@ -1498,12 +1611,12 @@ $("tplDel").addEventListener("click", () => {
   if (!confirm(`"${templates[i].name}" মুছে দেবেন?`)) return;
   templates.splice(+i, 1); saveTemplates(); fillTplSel("");
 });
-$("tplSel").addEventListener("change", () => { try { localStorage.setItem("resultRankTool.tplSel", $("tplSel").value); } catch (e) {} });
-fillTplSel((() => { try { return localStorage.getItem("resultRankTool.tplSel") || ""; } catch (e) { return ""; } })());
+$("tplSel").addEventListener("change", () => { try { localStorage.setItem(GK("resultRankTool.tplSel"), $("tplSel").value); } catch (e) {} });
+fillTplSel((() => { try { return localStorage.getItem(GK("resultRankTool.tplSel")) || ""; } catch (e) { return ""; } })());
 
 // ---------- pick the same pages from every student's card into one PDF ----------
 try {
-  const X = JSON.parse(localStorage.getItem("resultRankTool.extract") || "{}");
+  const X = JSON.parse(localStorage.getItem(GK("resultRankTool.extract")) || "{}");
   if (X.per) $("xPer").value = X.per;
   if (X.pages) $("xPages").value = X.pages;
   if (X.bw != null) $("xBW").checked = !!X.bw;
@@ -1563,9 +1676,10 @@ async function drawSavedPdfs() {
     all = await pdbAll();
     // PDFs kept by ranking whose result is no longer saved (deleted) are removed
     const have = new Set(students.map(st => (st.cls || "?") + "|" + (st.sec || "?")));
-    const orphan = all.filter(r => !r.manual && !have.has(r.cls + "|" + r.sec));
+    const orphan = all.filter(r => inGroup(r.cls) && !r.manual && !have.has(r.cls + "|" + r.sec));
     if (orphan.length) { await pdbDo(st => orphan.forEach(r => st.delete(r.id))); all = all.filter(r => !orphan.includes(r)); }
   } catch (e) { $("xSaved").textContent = "এই ব্রাউজারে PDF জমা রাখা যাচ্ছে না — নিচে PDF দিন।"; return; }
+  all = all.filter(r => inGroup(r.cls) || (!ROMAN.includes(r.cls) && GROUP === "lo"));
   if (!all.length) { $("xSaved").innerHTML = "<b style=\"color:#b45309\">এখনো কোনো PDF জমা নেই।</b> আজকের আগে র‍্যাংক করা ক্লাসের PDF জমা হয়নি — নিচের ধূসর বোতাম টিপে সেই ক্লাসের PDF একবার দিন। এরপর এখানে টিক-ঘর হয়ে থাকবে।"; return; }
   const g = {};
   all.forEach(r => { const k = r.cls + "|" + r.sec; (g[k] = g[k] || { cls: r.cls, sec: r.sec, year: r.year, n: 0 }).n++; });
@@ -1618,7 +1732,7 @@ async function buildExtract() {
   if (per < 1) { msg("প্রতি ছাত্রের কার্ড কত পাতার, লিখুন (যেমন 6)।"); return null; }
   if (bad.length) { msg(`কার্ড ${per} পাতার, তাই ${bad.join(", ")} নম্বর পাতা হয় না। 1 থেকে ${per}-এর মধ্যে লিখুন।`); return null; }
   if (!pages.length) { msg("কোন পাতাগুলো চাই লিখুন, যেমন: 3,4,5"); return null; }
-  try { localStorage.setItem("resultRankTool.extract", JSON.stringify({ per, pages: $("xPages").value, bw: $("xBW").checked, dark: $("xDark").value })); } catch (e) {}
+  try { localStorage.setItem(GK("resultRankTool.extract"), JSON.stringify({ per, pages: $("xPages").value, bw: $("xBW").checked, dark: $("xDark").value })); } catch (e) {}
   // sources: saved PDFs of the ticked class-sections (class, section, then file name in number order), then any extra files
   const src = [];
   if (picked.length) {
@@ -1862,6 +1976,10 @@ async function runFiles(files) {
   finalize(out);
   // one batch = one class: use the Class box if chosen, else the class most PDFs show
   const bc = $("clsSel").value || mode(out.map(s => s.cls).filter(c => ROMAN.includes(c))) || activeCls || "?";
+  if (ROMAN.includes(bc) && !inGroup(bc)) {
+    $("msg").textContent = `এগুলো Class ${bc}-এর PDF — এটা ${GNAME}-এর দিক। ওপরে "${GROUP === "hi" ? "Class V – VIII" : "Class IX – XII"}" বোতাম টিপে সেখানে PDF দিন। (কিছু জমা হয়নি)`;
+    busy = false; return;
+  }
   out.forEach(s => { s.cls = bc; if (s.sec && !/^[A-Z]{1,2}$/.test(s.sec)) s.sec = null; if (!s.sec) { s.status = "bad"; s.note = (s.note ? s.note + "; " : "") + "সেকশন পড়া যায়নি"; } });
   // the new PDFs replace any saved result of the same class + section
   // year of this batch (e.g. 2026); a newer (or any other) year's results replace the old ones of this class automatically
