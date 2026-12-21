@@ -886,8 +886,12 @@ function subjName(cls, i, own) {
   return subjNameCache[key];
 }
 // promotion: "yes" (goes up), "no" (not promoted / failed), "left" (left the school)
-const PROMO = { yes: "উঠবে (Promoted)", no: "উঠবে না (Not Promoted)", left: "TC নিয়ে চলে গেছে", absent: "পরীক্ষা দেয়নি" };
-const PROMO_EN = { yes: "Promoted", no: "Not Promoted", left: "Left with TC", absent: "Did not appear" };
+// "cons" and "guard" also go up (they get a new roll); their remark is written beside them in the Excel
+const PROMO = { yes: "উঠবে (Promoted)", cons: "উঠবে — বিবেচনাসাপেক্ষে (Promoted under consideration)", guard: "উঠবে — অভিভাবক ডাকা হবে (Guardian call)", no: "উঠবে না (Not Promoted)", left: "TC নিয়ে চলে গেছে", absent: "পরীক্ষা দেয়নি" };
+const PROMO_EN = { yes: "Promoted", cons: "Promoted under consideration", guard: "Guardian call", no: "Not Promoted", left: "Left with TC", absent: "Did not appear" };
+const PROMO_KEYS = GROUP === "hi" ? ["yes", "cons", "guard", "no", "left", "absent"] : ["yes", "no", "left", "absent"];
+const isUp = s => ["yes", "cons", "guard"].includes(promoOf(s));
+const upRemark = s => ({ cons: "Promoted under consideration", guard: "Guardian call" })[promoOf(s)] || "";
 function promoOf(s) {
   if (s.promo) return s.promo;
   const r = ruleOf(s.cls), d = dInfo(s);
@@ -910,14 +914,14 @@ function dText(s) { const d = dInfo(s); if (!d) return ""; if (d.unknown) return
 function rankAll() {
   students.forEach(s => s.newRoll = null);
   const g = {};
-  for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec && promoOf(s) === "yes") (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
+  for (const s of students) if (s.total != null && s.roll != null && s.cls && s.sec && isUp(s)) (g[keyOf(s)] = g[keyOf(s)] || []).push(s);
   for (const k in g) { g[k].sort(rankCmp); g[k].forEach((s, i) => s.newRoll = i + 1); }
 }
 function rankedList(list) { return list.filter(s => s.newRoll != null).sort((a, b) => a.newRoll - b.newRoll); }
 function byOldRoll(list) { return list.slice().sort((a, b) => (a.roll ?? 1e9) - (b.roll ?? 1e9)); }
 // top 10 of all sections of a class; equal totals share a rank, and everyone tied at 10th is kept
 function top10(cls) {
-  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down && promoOf(s) === "yes")
+  const all = students.filter(s => s.cls === cls && s.total != null && s.sec && s.roll != null && !(dInfo(s) || {}).down && isUp(s))
     .sort((a, b) => (b.total - a.total) || String(a.sec).localeCompare(String(b.sec)) || (a.roll - b.roll));
   const out = [], ranks = [];
   all.forEach((s, i) => {
@@ -1098,7 +1102,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${promoOf(s) !== "yes" ? ";background:#ffd9d9;font-weight:bold" : ""}">${["yes", "no", "left", "absent"].map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
@@ -1121,7 +1125,7 @@ function draw() {
     }
   }
   if (groups.some(g => g.sec === "?")) w.push("কয়েকজনের সেকশন পড়া যায়নি — Section ঘরে A / B বসিয়ে দিন।");
-  const nr = mine.filter(s => s.newRoll == null && promoOf(s) === "yes").length;
+  const nr = mine.filter(s => s.newRoll == null && isUp(s)).length;
   const nNo = mine.filter(s => promoOf(s) === "no").length, nLeft = mine.filter(s => promoOf(s) === "left").length, nAb = mine.filter(s => promoOf(s) === "absent").length;
   if (nNo || nLeft || nAb) w.push(`নতুন রোল পাবে না: উঠবে না ${nNo} জন, TC নিয়ে চলে গেছে ${nLeft} জন, পরীক্ষা দেয়নি ${nAb} জন।`);
   if (nr) w.push(nr + " জনের টোটাল, রোল বা সেকশন নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
@@ -1139,9 +1143,9 @@ function draw() {
     // column ids: 0 roll, 1 name, 2 total, 3 D (only when the D rule is on — placed beside the name)
     const ids = colIds(cls);
     const hL = { 0: `Class ${esc(cls)} Roll`, 1: "Name", 2: "Total", 3: "D" }, hR = { 0: `Class ${esc(next)} New Roll`, 1: "Name", 2: "Total", 3: "D" };
-    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 6: s.roll, 2: s.total, 3: dText(s), 7: pctText(s) });
-    hR[6] = `Class ${esc(cls)} Roll`; hR[7] = "Percentage";
-    const idsR = [0, 1, 6].concat(ids.slice(2), [7]);   // new roll, name, previous roll, total (D), percentage
+    const valL = s => ({ 0: s.roll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "" }), valR = s => ({ 0: s.newRoll, 1: s.name, 6: s.roll, 2: s.total, 3: dText(s), 7: pctText(s), 8: upRemark(s) });
+    hR[6] = `Class ${esc(cls)} Roll`; hR[7] = "Percentage"; hR[8] = "Remark";
+    const idsR = [0, 1, 6].concat(ids.slice(2), [7], list.some(x => upRemark(x)) ? [8] : []);   // new roll, name, previous roll, total (D), percentage
     hL[5] = "Remark";
     const idsL = ids.concat([5]);   // Remark column always: "Promoted" by default
     const showOld = $("showOld").checked;
@@ -1238,20 +1242,21 @@ async function downloadExcel() {
     const ws = wb.addWorksheet(showOld ? `Class ${cls}-${sec}` : `Class ${next}-${sec}`, { views: [{ state: "frozen", ySplit: 3 }] });
     const ids = colIds(cls), k = ids.length;
     const idsL = showOld ? ids.concat([5]) : [], kL = idsL.length, R0 = showOld ? kL + 2 : 1;   // old-class block only if asked; then a gap; the new-roll block from column R0
-    const idsR = [0, 1, 6].concat(ids.slice(2), [7]), kR = idsR.length;   // new roll, name, previous roll, total (D), percentage
-    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 13, 1: 30, 6: 11, 2: 9, 3: 6, 7: 12 };
+    const hasRemark = list.some(x => upRemark(x));
+    const idsR = [0, 1, 6].concat(ids.slice(2), [7], hasRemark ? [8] : []), kR = idsR.length;   // new roll, name, previous roll, total (D), percentage (, remark)
+    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 13, 1: 30, 6: 11, 2: 9, 3: 6, 7: 12, 8: 22 };
     ws.columns = showOld ? idsL.map(c => ({ width: W[c] })).concat([{ width: 3 }], idsR.map(c => ({ width: WR[c] }))) : idsR.map(c => ({ width: WR[c] }));
     titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, showOld ? kL + 1 + kR : kR);
-    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 6: `Class ${cls} Roll`, 2: "Total", 3: "D", 7: "Percentage" };
+    const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 6: `Class ${cls} Roll`, 2: "Total", 3: "D", 7: "Percentage", 8: "Remark" };
     idsL.forEach((id, j) => { const c1 = ws.getCell(3, j + 1); c1.value = hL[id]; styleCell(c1, { bold: true, fill: HEAD_OLD }); c1.alignment.wrapText = true; fx(c1, `${sec}|L|h|${id}`); });
     idsR.forEach((id, j) => { const c2 = ws.getCell(3, R0 + j); c2.value = hR[id]; styleCell(c2, { bold: true, fill: HEAD_NEW }); c2.alignment.wrapText = true; fx(c2, `${sec}|R|h|${id}`); });
     ws.getRow(3).height = 32;
     const L = byOldRoll(list), R = rankedList(list), n = showOld ? Math.max(L.length, R.length) : R.length;
-    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "", 6: s.roll, 7: pctText(s) });
+    const val = (s, left) => ({ 0: left ? s.roll : s.newRoll, 1: s.name, 2: s.total, 3: dText(s), 5: PROMO_EN[promoOf(s)] || "", 6: s.roll, 7: pctText(s), 8: upRemark(s) });
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
       if (a && showOld) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || (id === 5 && c.value !== "Promoted")) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
-      if (b) idsR.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1, size: 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
+      if (b) idsR.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1 && id !== 8, size: id === 8 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 8) c.alignment = Object.assign({}, c.alignment, { wrapText: true }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
       ws.getRow(r).height = 21;
     }
     if (showOld) outline(ws, 3, 1, 3 + L.length, kL);
@@ -1262,7 +1267,7 @@ async function downloadExcel() {
       ws.getCell(nr, 1).value = `D = below ${rl.cut}% in a subject. ${rl.min} or more D: new roll after all students who passed.`;
       ws.getCell(nr, 1).font = { italic: true, size: 11 };
     }
-    const notR = list.filter(s => s.newRoll == null && promoOf(s) === "yes");
+    const notR = list.filter(s => s.newRoll == null && isUp(s));
     // nothing written under the table (as asked); the Headmaster's signature line is printed at the foot of every page
     pageSetup(ws);
   }
