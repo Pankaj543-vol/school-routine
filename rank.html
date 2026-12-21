@@ -844,15 +844,20 @@ function drawRules() {
     <span>D মানে শতকরা <input id="rCut" type="number" min="1" max="100" value="${r.cut}" style="width:55px"> এর কম</span>
     <span><input id="rMin" type="number" min="1" max="15" value="${r.min}" style="width:45px"> বা তার বেশি বিষয়ে D হলে → পাস করা সবার পরে রোল</span>
     <label><input type="checkbox" id="rShow" ${r.showD ? "checked" : ""}> Excel-এ D কলাম দেখাবে</label>
-    <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>
+    ${GROUP === "hi" ? `<div style="margin:6px 0;padding:6px 8px;background:#fff8e1;border-radius:6px"><b>D গুনে নিজে থেকে "উঠবে?" ঘর ভরবে</b> (0 = বন্ধ; কারো জন্য আলাদা চাইলে টেবিলে হাতে বদলে দিন):<br>
+      <span><input id="rCons" type="number" min="0" max="15" value="${r.consFrom || 0}" style="width:45px"> বা তার বেশি D → <b>Promoted under consideration</b></span><br>
+      <span><input id="rGuard" type="number" min="0" max="15" value="${r.guardFrom || 0}" style="width:45px"> বা তার বেশি D → <b>Guardian call</b> (উঠবে)</span><br>
+      <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি D → <b>Not Promoted</b> (উঠবে না)</span>
+      <div class="small">যেমন 1, 4, 7 দিলে: 1–3টা D = under consideration, 4–6টা D = Guardian call, 7 বা বেশি D = ফেল।</div></div>` : `<span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>`}
     <span>টোটাল <input id="rLow" type="number" min="0" max="2000" step="any" value="${r.minTot || 0}" style="width:65px"> <select id="rLowU"><option value="marks"${r.minUnit !== "pct" ? " selected" : ""}>নম্বর</option><option value="pct"${r.minUnit === "pct" ? " selected" : ""}>%</option></select> এর কম হলে → D যতই কম হোক, সবার শেষে রোল (0 = বন্ধ)</span>
     <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে (টোটাল যতই হোক), তারপর টোটাল</option></select></span>
     <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
   const upd = () => {
-    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked, minTot: Math.max(0, parseFloat($("rLow").value) || 0), minUnit: $("rLowU").value };
+    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked, minTot: Math.max(0, parseFloat($("rLow").value) || 0), minUnit: $("rLowU").value,
+      consFrom: $("rCons") ? Math.max(0, parseInt($("rCons").value, 10) || 0) : (r.consFrom || 0), guardFrom: $("rGuard") ? Math.max(0, parseInt($("rGuard").value, 10) || 0) : (r.guardFrom || 0) };
     saveRules(); draw();
   };
-  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow", "rLow", "rLowU"].forEach(id => $(id).addEventListener("change", upd));
+  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow", "rLow", "rLowU", "rCons", "rGuard"].forEach(id => { if ($(id)) $(id).addEventListener("change", upd); });
 }
 
 // subject names as read can be rough ("Seography"); match them to the usual subject names
@@ -896,6 +901,11 @@ function promoOf(s) {
   if (s.promo) return s.promo;
   const r = ruleOf(s.cls), d = dInfo(s);
   if (r && r.failMin > 0 && d && !d.unknown && d.n >= r.failMin) return "no";
+  // IX–XII: by number of D — Guardian call from one count, under consideration from a smaller one (0 = off)
+  if (GROUP === "hi" && r && d && !d.unknown) {
+    if (r.guardFrom > 0 && d.n >= r.guardFrom) return "guard";
+    if (r.consFrom > 0 && d.n >= r.consFrom) return "cons";
+  }
   return "yes";
 }
 // the D column goes into the Excel only if asked (the rule still sets the rolls either way)
@@ -1102,7 +1112,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v === "no" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${!s.promo && v === promoOf(s) && v !== "yes" ? " (D-এর নিয়মে)" : ""}</option>`).join("")}</select></td>
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
