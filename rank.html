@@ -828,6 +828,20 @@ function dInfo(s) {
       else miss += lost;
     } else miss += lost;
   }
+  // sure minimum from the total alone: a subject without D needs at least cut% of its marks (e.g. 25% of 200 = 50),
+  // so with a total of 80 at most one subject can be free of D — the other 6 of 7 are surely D, however the card was read
+  if (s.total != null && cs.n) {
+    const F = classFullOf(s.cls) || s.full, pass = F ? F / cs.n * r.cut / 100 : 0;
+    if (pass > 0) {
+      const sure = cs.n - Math.floor(s.total / pass + 1e-9);
+      if (sure > n) {
+        const more = sure - n;
+        const rest = cs.names.filter(nm => !names.some(x => normSub(x) === normSub(nm)));
+        n = sure; miss = 0;
+        if (more >= rest.length) rest.forEach(m => names.push(m)); else names.push(`আরো ${more}টা বিষয়`);
+      }
+    }
+  }
   return { unknown: false, miss, n, names, down: n >= r.min };
 }
 const normSub = t => String(t || "").toUpperCase().replace(/[^A-Z]/g, "");
