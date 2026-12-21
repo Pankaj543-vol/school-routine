@@ -1443,6 +1443,65 @@ function parseSubjRow(line, i) {
   const p = g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : (pct != null ? pct : GRADES[g]);
   return { n: name, p, g };
 }
+// the taught subject box read word by word with positions: every row is found from its marks on the right
+// (Total / Percentage / Grade), the subject name is the writing on the left at the same height — two-line names stay one row
+async function readSubjWords(pdf, pageNo, b, worker) {
+  const band = await renderBand(pdf, pageNo, 3200, Math.max(0, b.y - 0.002), Math.min(1, b.y + b.h + 0.002), true);
+  const sx = Math.max(0, Math.round((b.x - 0.002) * band.width)), sw = Math.min(band.width - sx, Math.round((b.w + 0.004) * band.width));
+  const c = document.createElement("canvas"); c.width = sw; c.height = band.height;
+  c.getContext("2d").drawImage(band, sx, 0, sw, band.height, 0, 0, sw, band.height);
+  band.width = band.height = 0;
+  const ws = [];
+  await worker.setParameters({ tessedit_pageseg_mode: "11" });
+  try {
+    const d = (await worker.recognize(c, {}, { blocks: true })).data;
+    (d.blocks || []).forEach(bl => bl.paragraphs.forEach(pa => pa.lines.forEach(li => li.words.forEach(w => {
+      const t = w.text.trim(); if (t) ws.push({ t, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, xc: (w.bbox.x0 + w.bbox.x1) / 2, yc: (w.bbox.y0 + w.bbox.y1) / 2 });
+    }))));
+  } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); c.width = c.height = 0; }
+  const W = sw, hdr = re => ws.find(w => re.test(w.t));
+  const hTot = hdr(/^total$/i), hPct = hdr(/^percent/i), hGr = hdr(/^grade$/i);
+  const fullW = ws.find(w => /^\(\d{2,3}\)$/.test(w.t) && hTot && Math.abs(w.xc - hTot.xc) < 120);
+  const subjFull = fullW ? +fullW.t.replace(/\D/g, "") : null;
+  const isPct = t => /^\d{1,3}(\.\d+)?%$/.test(t), isGr = t => /^(AA|A\+|A|B\+|B|C|D|Ab|AB)$/.test(t), isNum = t => /^\d{1,3}$/.test(t);
+  const headY = Math.max(...[hTot, hPct, hGr, fullW].filter(Boolean).map(w => w.y1), 0);
+  // marks on the right side, below the heading
+  const right = ws.filter(w => w.yc > headY && w.xc > W * 0.55 && (isPct(w.t) || isGr(w.t) || isNum(w.t)));
+  const hs = right.map(w => w.y1 - w.y0).sort((a, z) => a - z), h = hs[Math.floor(hs.length / 2)] || 40;
+  const rows = [];
+  right.sort((a, z) => a.yc - z.yc).forEach(w => {
+    const r = rows.find(r => Math.abs(r.yc - w.yc) < h * 0.8);
+    if (r) { r.ws.push(w); r.yc = r.ws.reduce((a, x) => a + x.yc, 0) / r.ws.length; } else rows.push({ yc: w.yc, ws: [w] });
+  });
+  const near = (r, hw, f) => hw ? r.ws.filter(f).sort((a, z) => Math.abs(a.xc - hw.xc) - Math.abs(z.xc - hw.xc))[0] : null;
+  const numsLeft = ws.filter(w => w.yc > headY && isNum(w.t) && w.xc < W * 0.55).map(w => w.x0);
+  const nameEdge = numsLeft.length ? Math.min(...numsLeft) - 10 : W * 0.28;
+  const out = [];
+  rows.sort((a, z) => a.yc - z.yc).forEach((r, i) => {
+    const pw = near(r, hPct, w => isPct(w.t)) || r.ws.find(w => isPct(w.t));
+    const gw = near(r, hGr, w => isGr(w.t)) || r.ws.filter(w => isGr(w.t)).pop();
+    const tw = near(r, hTot, w => isNum(w.t) && (!hTot || Math.abs(w.xc - hTot.xc) < 150));
+    let pct = pw ? parseFloat(pw.t) : null;
+    const tot = tw && subjFull ? +tw.t : null;
+    // the row total is the surer number: if the % disagrees with Total ÷ full marks, the total wins
+    if (tot != null && tot <= subjFull) { const tp = Math.round(tot / subjFull * 1000) / 10; if (pct == null || Math.abs(pct - tp) > 1) pct = tp; }
+    let g = gw ? gw.t.toUpperCase() : null;
+    if (pct == null && g == null) return;
+    if (!pw && !tw && r.ws.length < 3) return;          // a lone letter between rows is a speck, not a subject
+    const top = i ? (rows[i - 1].yc + r.yc) / 2 : -1, bot = i < rows.length - 1 ? (rows[i + 1].yc + r.yc) / 2 : 1e9;
+    const nmw0 = ws.filter(w => w.x1 <= nameEdge && w.yc > Math.max(top, headY) && w.yc <= bot && /[A-Za-z]{2,}/.test(w.t))
+      .sort((a, z) => (Math.abs(a.yc - z.yc) < h * 0.5 ? a.x0 - z.x0 : a.yc - z.yc)).map(w => w.t.replace(/[^A-Za-z&]/g, "")).filter(Boolean);
+    const caps = nmw => nmw.filter(t => /^[A-Z&]{2,}$/.test(t));
+    const nm = (caps(nmw0).length ? caps(nmw0) : nmw0).join(" ").trim();
+    if (g === "AB") g = "Ab";
+    // the grade is printed from the %: if the % read doesn't fit the grade (AA 90+, A+ 80–89, A 60–79, B+ 45–59, B 35–44, C 25–34, D 0–24), the grade wins
+    const GR = { AA: [90, 100], "A+": [80, 89.99], A: [60, 79.99], "B+": [45, 59.99], B: [35, 44.99], C: [25, 34.99], D: [0, 24.99] };
+    if (g && GR[g] && pct != null && (pct < GR[g][0] || pct > GR[g][1])) pct = GR[g][0];
+    const p = g === "Ab" ? 0 : g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : (pct != null ? pct : GRADES[g]);
+    out.push({ n: nm.replace(/[^A-Za-z]/g, "").length >= 3 ? nm : "Subject " + (out.length + 1), p, g });
+  });
+  return out;
+}
 // the taught subject box: cut it into its rows (by the white gaps) and read each row alone, so no row is skipped
 async function readSubjBox(pdf, pageNo, b, worker) {
   if (pageNo < 1 || pageNo > pdf.numPages) return [];
@@ -1454,6 +1513,9 @@ async function readSubjBox(pdf, pageNo, b, worker) {
     const its = pt.items.filter(i => { const cx = (i.x0 + i.x1) / 2, cy = (i.y0 + i.y1) / 2; return cx >= X0 && cx <= X1 && cy >= Y0 && cy <= Y1; });
     if (its.length) { const o = []; groupLines(its).text.split("\n").forEach(l => { const r = parseSubjRow(l, o.length); if (r) o.push(r); }); if (o.some(r => r.p != null)) return trimSubj(o); }
   }
+  let byWords = [];
+  try { byWords = await readSubjWords(pdf, pageNo, b, worker); } catch (e) { byWords = []; }
+  if (byWords.length >= 3) return byWords;
   const band = await renderBand(pdf, pageNo, 3200, Math.max(0, b.y - 0.002), Math.min(1, b.y + b.h + 0.002), true);
   const sx = Math.max(0, Math.round((b.x - 0.002) * band.width)), sw = Math.min(band.width - sx, Math.round((b.w + 0.004) * band.width));
   const cx = band.getContext("2d"), d = cx.getImageData(sx, 0, sw, band.height).data;
