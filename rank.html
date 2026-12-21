@@ -889,11 +889,11 @@ function drawRules() {
       <span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি D → <b>Not Promoted</b> (উঠবে না)</span>
       <div class="small">যেমন 1, 4, 7 দিলে: 1–3টা D = under consideration, 4–6টা D = Guardian call, 7 বা বেশি D = ফেল। টেবিলে হাতে বাছা ঘর নিয়মে বদলায় না — সবাইকে নিয়মে ফেরাতে নিচের বোতাম।</div>
       <button id="rReset" class="smallbtn" style="margin-top:4px">↺ হাতে বাছা "উঠবে?" মুছে সবাইকে D-এর নিয়মে ফেরান (${students.filter(x => x.cls === cls && x.promo).length} জন হাতে বাছা)</button></div>` : `<span><input id="rFail" type="number" min="0" max="15" value="${r.failMin || 0}" style="width:45px"> বা তার বেশি বিষয়ে D হলে উঠবে না (0 = এই নিয়ম বন্ধ)</span>`}
-    <span>টোটাল <input id="rLow" type="number" min="0" max="2000" step="any" value="${r.minTot || 0}" style="width:65px"> <select id="rLowU"><option value="marks"${r.minUnit !== "pct" ? " selected" : ""}>নম্বর</option><option value="pct"${r.minUnit === "pct" ? " selected" : ""}>%</option></select> এর কম হলে → D যতই কম হোক, সবার শেষে রোল (0 = বন্ধ)</span>
+    <span>টোটাল <input id="rLow" type="number" min="0" max="2000" step="any" value="${r.minTot || 0}" style="width:65px"> <select id="rLowU"><option value="marks"${r.minUnit !== "pct" ? " selected" : ""}>নম্বর</option><option value="pct"${r.minUnit === "pct" ? " selected" : ""}>%</option></select> এর কম হলে → D দেখা হবে না, নম্বর অনুযায়ী সবার শেষে রোল (0 = বন্ধ)। এদের "উঠবে?": <select id="rLowP"><option value=""${!r.lowPromo ? " selected" : ""}>যেমন D-এর নিয়মে</option><option value="no"${r.lowPromo === "no" ? " selected" : ""}>Not Promoted</option><option value="guard"${r.lowPromo === "guard" ? " selected" : ""}>Guardian call (উঠবে)</option><option value="cons"${r.lowPromo === "cons" ? " selected" : ""}>Promoted under consideration</option></select></span>
     <span>নিচের দলে: <select id="rOrd"><option value="total"${r.order === "total" ? " selected" : ""}>টোটাল বেশি আগে</option><option value="fewer"${r.order === "fewer" ? " selected" : ""}>যার D কম সে আগে (টোটাল যতই হোক), তারপর টোটাল</option></select></span>
     <div class="small">রেজাল্টে যে বিষয়গুলোর নাম্বার আছে, সবগুলো গোনা হয়। শর্ত বদলালে সঙ্গে সঙ্গে নতুন করে সাজায় — PDF আবার দিতে হয় না। যে ক্লাসে চালু করবেন, শুধু তার Excel-এ D-এর ঘর আসবে।</div>`;
   const upd = () => {
-    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked, minTot: Math.max(0, parseFloat($("rLow").value) || 0), minUnit: $("rLowU").value,
+    rules[cls] = { on: $("rOn").checked, cut: Math.max(1, Math.min(100, parseFloat($("rCut").value) || 25)), min: Math.max(1, parseInt($("rMin").value, 10) || 1), order: $("rOrd").value, failMin: Math.max(0, parseInt($("rFail").value, 10) || 0), showD: $("rShow").checked, minTot: Math.max(0, parseFloat($("rLow").value) || 0), minUnit: $("rLowU").value, lowPromo: $("rLowP").value,
       consFrom: $("rCons") ? Math.max(0, parseInt($("rCons").value, 10) || 0) : (r.consFrom || 0), guardFrom: $("rGuard") ? Math.max(0, parseInt($("rGuard").value, 10) || 0) : (r.guardFrom || 0) };
     saveRules(); draw();
   };
@@ -903,7 +903,7 @@ function drawRules() {
     if (!confirm(`Class ${cls}-এ ${m.length} জনের "উঠবে?" হাতে বাছা আছে (TC / পরীক্ষা দেয়নি সমেত)। সবাইকে D-এর নিয়মে ফেরাবেন?`)) return;
     m.forEach(x => delete x.promo); save(); draw();
   });
-  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow", "rLow", "rLowU", "rCons", "rGuard"].forEach(id => { if ($(id)) $(id).addEventListener("change", upd); });
+  ["rOn", "rCut", "rMin", "rOrd", "rFail", "rShow", "rLow", "rLowU", "rLowP", "rCons", "rGuard"].forEach(id => { if ($(id)) $(id).addEventListener("change", upd); });
 }
 
 // subject names as read can be rough ("Seography"); match them to the usual subject names
@@ -945,7 +945,10 @@ const isUp = s => ["yes", "cons", "guard"].includes(promoOf(s));
 const upRemark = s => ({ cons: "Promoted under consideration", guard: "Guardian call" })[promoOf(s)] || "";
 function promoOf(s) {
   if (s.promo) return s.promo;
-  const r = ruleOf(s.cls), d = dInfo(s);
+  const r = ruleOf(s.cls);
+  // below the minimum total: decided by marks alone, D is not looked at
+  if (r && r.lowPromo && belowMin(s)) return r.lowPromo;
+  const d = dInfo(s);
   if (r && r.failMin > 0 && d && !d.unknown && d.n >= r.failMin) return "no";
   // IX–XII: by number of D — Guardian call from one count, under consideration from a smaller one (0 = off)
   if (GROUP === "hi" && r && d && !d.unknown) {
@@ -1158,7 +1161,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${v === promoOf(s) && v !== "yes" ? (s.promo ? " — হাতে বাছা" : " (D-এর নিয়মে)") : ""}</option>`).join("")}</select></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${v === promoOf(s) && v !== "yes" ? (s.promo ? " — হাতে বাছা" : " (নিয়মে)") : ""}</option>`).join("")}</select></td>
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
