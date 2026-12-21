@@ -814,8 +814,33 @@ function dInfo(s) {
   if (!r) return null;
   if (!s.subj || !s.subj.length) return { unknown: true, n: 0, names: [], down: false };
   const ds = s.subj.filter(x => x.p != null && x.p < r.cut);
-  const miss = s.subj.filter(x => x.p == null).length;
-  return { unknown: false, miss, n: ds.length, names: s.subj.map((x, i) => (x.p != null && x.p < r.cut) ? subjName(s.cls, i, x.n) : null).filter(Boolean), down: ds.length >= r.min };
+  let miss = s.subj.filter(x => x.p == null).length, n = ds.length;
+  const names = s.subj.map((x, i) => (x.p != null && x.p < r.cut) ? subjName(s.cls, i, x.n) : null).filter(Boolean);
+  // subjects the class has but this card's reading missed: if even all his leftover marks can't reach the D line there, it is surely D
+  const cs = classSubj(s.cls), lost = cs.n - s.subj.length;
+  if (lost > 0 && s.total != null) {
+    const F = classFullOf(s.cls) || s.full, sf = F ? F / cs.n : null;
+    const missing = cs.names.filter(nm => !s.subj.some(x => normSub(x.n) === normSub(nm))).slice(0, lost);
+    if (sf) {
+      const got = s.subj.reduce((a, x) => a + (x.p != null ? x.p * sf / 100 : 0), 0);
+      const most = Math.max(0, s.total - got) / sf * 100;     // the highest % any one missed subject could have
+      if (most < r.cut) { n += lost; missing.forEach(m => names.push(m)); for (let k = missing.length; k < lost; k++) names.push("আরেকটা বিষয়"); }
+      else miss += lost;
+    } else miss += lost;
+  }
+  return { unknown: false, miss, n, names, down: n >= r.min };
+}
+const normSub = t => String(t || "").toUpperCase().replace(/[^A-Z]/g, "");
+// the class's usual subjects: the number most cards show, and those cards' names
+function classSubj(cls) {
+  const list = students.filter(x => x.cls === cls && x.subj && x.subj.length);
+  const k = cls + "|" + list.length + "|" + list.reduce((a, x) => a + x.subj.length, 0);
+  if (classSubj.c && classSubj.c.k === k) return classSubj.c.v;
+  const nn = Number(mode(list.map(x => x.subj.length))) || 0;
+  const ref = list.find(x => x.subj.length === nn);
+  const v = { n: nn, names: ref ? ref.subj.map((x, i) => subjName(cls, i, x.n)) : [] };
+  classSubj.c = { k, v };
+  return v;
 }
 // below the minimum total set in the D rule: goes after everyone, whatever the D count
 function belowMin(s) {
@@ -1391,6 +1416,8 @@ function parseSubjRow(line, i) {
   const words = [];
   for (const w of line.split(/\s+/)) { if (/\d|%/.test(w)) break; if (/^ab$/i.test(w)) break; words.push(w); }
   let name = words.join(" ").replace(/[^A-Za-z& ]/g, " ").replace(/\s+/g, " ").trim();
+  // absent in the subject ("Ab") counts as D
+  if (pct == null && g == null && /(^|\s)ab(\s|$)/i.test(line) && name.replace(/[^A-Za-z]/g, "").length >= 3) return { n: name, p: 0, g: "Ab" };
   if (pct == null && g == null) return name.replace(/[^A-Za-z]/g, "").length >= 4 && !/subject|percentage|grade|total|term/i.test(name) ? { n: name, p: null } : null;
   if (name.replace(/[^A-Za-z]/g, "").length < 3 || /^(AA|A|B|C|D)$/i.test(name)) name = "Subject " + (i + 1);
   // grade D means below the pass mark even if the % was misread
