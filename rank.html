@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৮টা</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -2041,6 +2041,7 @@ async function doExtract(print) {
 $("xGo").addEventListener("click", () => doExtract(false));
 $("xPrint").addEventListener("click", () => doExtract(true));
 
+let partialNote = "";
 // ---------- run ----------
 let busy = false, schoolTried = false;
 // a file is a PDF if its name says so, or if it starts with "%PDF" (some downloads lose the .pdf ending)
@@ -2186,16 +2187,31 @@ async function runFiles(files) {
   const newKeys = new Set(out.filter(s => s.sec).map(keyOf));
   const oldYear = students.filter(s => s.cls === bc && s.year && s.year !== by);
   if (oldYear.length) { fmtAll[bc] = {}; saveFmt(); }
-  students = students.filter(s => !newKeys.has(keyOf(s)) && !(s.cls === bc && !s.sec) && !oldYear.includes(s)).concat(out);
+  // a few cards of a section already saved (a changed result): only those students are replaced, matched by roll —
+  // the rest of the section stays as it was. A whole section given again replaces the whole section.
+  const partial = new Set(), changed = [];
+  newKeys.forEach(k => {
+    const had = students.filter(s => keyOf(s) === k && s.year === by), got = out.filter(s => s.sec && keyOf(s) === k);
+    if (had.length && got.length < had.length * 0.8) partial.add(k);
+  });
+  const repl = new Set();
+  out.forEach(n => {
+    if (!n.sec || !partial.has(keyOf(n))) return;
+    const old = students.find(s => keyOf(s) === keyOf(n) && s.year === by && n.roll != null && s.roll === n.roll);
+    if (old) { repl.add(old); if (old.promo && !n.promo) n.promo = old.promo; }
+    changed.push(`${n.sec}-${n.roll ?? "?"}${old ? "" : " (নতুন)"}`);
+  });
+  students = students.filter(s => repl.has(s) ? false : !(newKeys.has(keyOf(s)) && !partial.has(keyOf(s))) && !(s.cls === bc && !s.sec) && !oldYear.includes(s)).concat(out);
+  partialNote = changed.length ? `শুধু এদের ফল বদলানো হলো: রোল ${changed.join(", ")} — সেকশনের বাকিরা যেমন ছিল তেমন আছে।` : "";
   const today = new Date().toISOString().slice(0, 10);
   out.forEach(s => s.savedAt = today);
   lastBatch = out;
   activeCls = bc;
-  keepPdfs(files, bc, by, f => secFromName(f.name) || mode(out.filter(st => st.sec && String(st.file || "").startsWith(f.name)).map(st => st.sec)));
+  if (!partial.size) keepPdfs(files, bc, by, f => secFromName(f.name) || mode(out.filter(st => st.sec && String(st.file || "").startsWith(f.name)).map(st => st.sec)));
   save();
   draw();
   $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।" +
-    (oldYear.length ? ` Class ${bc}-এর আগের সালের (${[...new Set(oldYear.map(s => s.year))].join(", ")}) ফল মুছে নতুন ${by}-এর ফল বসানো হলো।` : "");
+    (oldYear.length ? ` Class ${bc}-এর আগের সালের (${[...new Set(oldYear.map(s => s.year))].join(", ")}) ফল মুছে নতুন ${by}-এর ফল বসানো হলো।` : "") + (partialNote ? " " + partialNote : "");
   busy = false;
 }
 $("files").addEventListener("change", e => { run(e.target.files); e.target.value = ""; });
