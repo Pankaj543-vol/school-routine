@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 21-12 রাত 11:40</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -845,6 +845,21 @@ function dInfo(s) {
   }
   return { unknown: false, miss, n, names, down: n >= r.min };
 }
+// which exams a student missed ("Ab" on the card), term by term
+function absCols(n) { return n === 6 ? ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"] : null; }
+function absInfo(s) {
+  if (!s.subj || !s.subj.some(x => x.ab)) return null;
+  const n = Math.max(0, ...s.subj.map(x => (x.ab || []).length ? Math.max(...x.ab) + 1 : 0), 6);
+  const terms = n === 6 ? [["Term I", [0, 1]], ["Term II", [2, 3]], ["Term III", [4, 5]]] : [...Array(n).keys()].map(k => [`কলাম ${k + 1}`, [k]]);
+  const out = [];
+  terms.forEach(([tn, cols]) => {
+    const subs = s.subj.map((x, i) => ({ nm: subjName(s.cls, i, x.n), c: (x.ab || []).filter(k => cols.includes(k)) })).filter(x => x.c.length);
+    if (!subs.length) return;
+    const all = subs.length === s.subj.length && subs.every(x => x.c.length === cols.length);
+    out.push({ term: tn, all, n: subs.length, text: all ? `${tn}: সব বিষয়ে` : `${tn}: ` + subs.map(x => x.nm + (cols.length > 1 && x.c.length < cols.length ? (x.c.includes(cols[0]) ? " (SE)" : " (IFA)") : "")).join(", ") });
+  });
+  return { list: out, any: out.length > 0, text: out.map(x => x.text).join("; "), en: out.map(x => x.all ? `${x.term}: all subjects` : x.text.replace(": ", ": ")).join("; ") };
+}
 const normSub = t => String(t || "").toUpperCase().replace(/[^A-Z]/g, "");
 // the class's usual subjects: the number most cards show, and those cards' names
 function classSubj(cls) {
@@ -1153,7 +1168,7 @@ function draw() {
   let h = "";
   for (const { sec, list } of groups) {
     h += `<h3>Class ${esc(cls)} — Section ${esc(sec)} — ${esc(yearOf(cls))} (${list.length} জন)</h3>`;
-    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th>${ruleOf(cls) ? "<th>D</th>" : ""}<th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>উঠবে?</th><th>অবস্থা</th></tr>`;
+    h += `<table><tr><th>Section</th><th>Class ${esc(cls)} Roll</th><th>Name</th>${ruleOf(cls) ? "<th>D</th>" : ""}<th>Total</th><th>%</th><th>New Roll (Class ${esc(next)})</th><th>উঠবে?</th>${GROUP === "hi" ? "<th>অনুপস্থিত</th>" : ""}<th>অবস্থা</th></tr>`;
     for (const s of byOldRoll(list)) {
       const idx = students.indexOf(s);
       h += `<tr class="${s.status}">
@@ -1163,7 +1178,7 @@ function draw() {
         <td class="num"><input data-i="${idx}" data-k="total" value="${esc(s.total)}"></td>
         <td>${s.pct != null ? s.pct + "%" : ""}</td>
         <td><b>${s.newRoll ?? ""}</b></td>
-        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${v === promoOf(s) && v !== "yes" ? (s.promo ? " — হাতে বাছা" : " (নিয়মে)") : ""}</option>`).join("")}</select></td>
+        <td><select data-i="${idx}" data-k="promo" style="font-size:14px${!isUp(s) ? ";background:#ffd9d9;font-weight:bold" : promoOf(s) !== "yes" ? ";background:#fff3c4;font-weight:bold" : ""}">${PROMO_KEYS.concat(PROMO_KEYS.includes(promoOf(s)) ? [] : [promoOf(s)]).map(v => `<option value="${v}"${promoOf(s) === v ? " selected" : ""}>${PROMO[v]}${v === promoOf(s) && v !== "yes" ? (s.promo ? " — হাতে বাছা" : " (নিয়মে)") : ""}</option>`).join("")}</select></td>${GROUP === "hi" ? (() => { const a = absInfo(s); return `<td class="small" style="${a && a.any ? "color:#b00;font-weight:bold" : ""}">${a ? (a.any ? esc(a.text) : "—") : '<span style="color:#999">PDF আবার দিলে দেখাবে</span>'}</td>`; })() : ""}
         <td class="st">${esc(s.note || "ঠিক আছে")}${s.altName ? `<div class="small">অন্য পাতায় পড়া নাম: ${esc(s.altName)}</div>` : ""}<div class="small">${esc(s.file)}${s.raw ? " — পড়া লাইন: " + esc(s.raw) : ""}</div></td></tr>`;
     }
     h += "</table>";
@@ -1183,6 +1198,15 @@ function draw() {
       const max = Math.max(...rolls), miss = [];
       for (let i = 1; i <= max; i++) if (!rolls.includes(i)) miss.push(i);
       if (miss.length) w.push(`Section ${sec}: এই রোলগুলোর PDF নেই: ${miss.join(", ")}`);
+    }
+  }
+  if (GROUP === "hi" && mine.some(s => absInfo(s))) {
+    for (const { sec, list } of groups) {
+      const parts = ["Term I", "Term II", "Term III"].map(t => {
+        const any = list.filter(s => (absInfo(s) || { list: [] }).list.some(x => x.term === t)), all = any.filter(s => absInfo(s).list.some(x => x.term === t && x.all));
+        return `${t}: ${any.length} জন (সব বিষয়ে ${all.length} জন)`;
+      });
+      w.push(`Section ${sec} — অনুপস্থিত (অন্তত একটা বিষয়ে): ` + parts.join(" · "));
     }
   }
   if (groups.some(g => g.sec === "?")) w.push("কয়েকজনের সেকশন পড়া যায়নি — Section ঘরে A / B বসিয়ে দিন।");
@@ -1347,6 +1371,19 @@ async function downloadExcel() {
     ws.getCell(4 + top10(cls).length + 1, 1).value = "Equal totals share the same rank.";
     pageSetup(ws);
   }
+  // which exams each student missed (from "Ab" on the cards)
+  const absList = GROUP === "hi" ? groups.flatMap(g => byOldRoll(g.list)).filter(s => (absInfo(s) || {}).any) : [];
+  if (absList.length) {
+    const ws = wb.addWorksheet("Absent", { views: [{ state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 9 }, { width: 8 }, { width: 30 }, { width: 70 }];
+    titleRow(ws, `Class ${cls}  —  Absent in exams (Ab on the result)  —  ${year}`, 4);
+    ["Section", "Roll", "Name", "Absent in"].forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
+    absList.forEach((s, i) => {
+      [s.sec, s.roll, s.name, absInfo(s).en].forEach((v, j) => { const c = Object.assign(ws.getCell(4 + i, j + 1), { value: v }); styleCell(c, { bold: j < 2, align: j >= 2 ? "left" : "center", size: 12, fill: i % 2 ? ZEBRA : null }); c.alignment = Object.assign({}, c.alignment, { wrapText: true }); });
+    });
+    outline(ws, 3, 1, 3 + absList.length, 4);
+    pageSetup(ws);
+  }
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const a = document.createElement("a");
@@ -1367,10 +1404,15 @@ for (let n = 1; n <= 10; n++) {
   $("schPg").add(new Option(n + " নম্বর পাতায়", n));
 }
 try {
-  const LY = JSON.parse(localStorage.getItem(GK("resultRankTool.layout")) || "{}");
+  const raw = localStorage.getItem(GK("resultRankTool.layout"));
+  // IX–XII cards are one page: start with 1 page, everything on page 1
+  const LY = raw ? JSON.parse(raw) : (GROUP === "hi" ? { perStu: "1", pageNo: "1" } : {});
   ["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => { if (LY[id] != null) $(id).value = LY[id]; });
 } catch (e) {}
 ["perStu", "pageNo", "namePg", "dPg", "schPg"].forEach(id => $(id).addEventListener("change", () => {
+  // a card of N pages has no page after N
+  const per = +$("perStu").value;
+  if (per > 0 && +$("pageNo").value > per) $("pageNo").value = per;
   try { localStorage.setItem(GK("resultRankTool.layout"), JSON.stringify({ perStu: $("perStu").value, pageNo: $("pageNo").value, namePg: $("namePg").value, dPg: $("dPg").value, schPg: $("schPg").value })); } catch (e) {}
 }));
 // changing the Class box after reading: moves the last read batch to that class
@@ -1465,6 +1507,8 @@ async function readSubjWords(pdf, pageNo, b, worker) {
   const subjFull = fullW ? +fullW.t.replace(/\D/g, "") : null;
   const isPct = t => /^\d{1,3}(\.\d+)?%$/.test(t), isGr = t => /^(AA|A\+|A|B\+|B|C|D|Ab|AB)$/.test(t), isNum = t => /^\d{1,3}$/.test(t);
   const headY = Math.max(...[hTot, hPct, hGr, fullW].filter(Boolean).map(w => w.y1), 0);
+  // the SE / IFA headings, left to right: their places are the term columns
+  const colHeads = ws.filter(w => /^(SE|IFA|1FA|IEA)$/i.test(w.t) && w.yc <= headY + 5).sort((a, z) => a.xc - z.xc);
   // marks on the right side, below the heading
   const right = ws.filter(w => w.yc > headY && w.xc > W * 0.55 && (isPct(w.t) || isGr(w.t) || isNum(w.t)));
   const hs = right.map(w => w.y1 - w.y0).sort((a, z) => a - z), h = hs[Math.floor(hs.length / 2)] || 40;
@@ -1493,12 +1537,21 @@ async function readSubjWords(pdf, pageNo, b, worker) {
       .sort((a, z) => (Math.abs(a.yc - z.yc) < h * 0.5 ? a.x0 - z.x0 : a.yc - z.yc)).map(w => w.t.replace(/[^A-Za-z&]/g, "")).filter(Boolean);
     const caps = nmw => nmw.filter(t => /^[A-Z&]{2,}$/.test(t));
     const nm = (caps(nmw0).length ? caps(nmw0) : nmw0).join(" ").trim();
+    // "Ab" in the term columns (Term I SE, IFA, Term II SE, IFA, Term III SE, IFA) of this row
+    const ab = [];
+    if (colHeads.length) ws.forEach(w => {
+      if (w.yc <= Math.max(top, headY) || w.yc > bot || w.x0 < nameEdge || (hTot && w.xc > hTot.x0 - 10) || !/^(ab|a6|ah)\.?$/i.test(w.t)) return;
+      let k = 0; colHeads.forEach((c, j) => { if (Math.abs(c.xc - w.xc) < Math.abs(colHeads[k].xc - w.xc)) k = j; });
+      if (!ab.includes(k)) ab.push(k);
+    });
     if (g === "AB") g = "Ab";
     // the grade is printed from the %: if the % read doesn't fit the grade (AA 90+, A+ 80–89, A 60–79, B+ 45–59, B 35–44, C 25–34, D 0–24), the grade wins
     const GR = { AA: [90, 100], "A+": [80, 89.99], A: [60, 79.99], "B+": [45, 59.99], B: [35, 44.99], C: [25, 34.99], D: [0, 24.99] };
     if (g && GR[g] && pct != null && (pct < GR[g][0] || pct > GR[g][1])) pct = GR[g][0];
     const p = g === "Ab" ? 0 : g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : (pct != null ? pct : GRADES[g]);
-    out.push({ n: nm.replace(/[^A-Za-z]/g, "").length >= 3 ? nm : "Subject " + (out.length + 1), p, g });
+    const row = { n: nm.replace(/[^A-Za-z]/g, "").length >= 3 ? nm : "Subject " + (out.length + 1), p, g };
+    if (colHeads.length) row.ab = ab.sort((a, z) => a - z);
+    out.push(row);
   });
   return out;
 }
