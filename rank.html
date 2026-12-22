@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৮টা</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৮টা (ফোল্ডার)</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -105,7 +105,8 @@
     <div id="saved" class="savedbox"></div>
     <div class="row">
       <label class="filebtn">PDF বেছে নিন<input id="files" type="file" multiple hidden></label>
-      <span class="small">Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
+      <label class="filebtn" style="background:#5b3cc4">📁 পুরো ফোল্ডার দিন<input id="folder" type="file" webkitdirectory multiple hidden></label>
+      <span class="small">একটা জোড়া PDF হোক বা ফোল্ডারে আলাদা আলাদা ছাত্রের PDF — দুটোই চলবে। Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
     </div>
     <div id="drop">অথবা PDF গুলো এখানে টেনে এনে ছেড়ে দিন</div>
     <div class="row" style="margin-top:12px">
@@ -2218,7 +2219,25 @@ $("files").addEventListener("change", e => { run(e.target.files); e.target.value
 const drop = $("drop");
 drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); run(e.dataTransfer.files); });
+// a folder dropped here: every PDF inside it (and its sub-folders) is read
+async function filesFromDrop(dt) {
+  const items = [...(dt.items || [])].map(i => i.webkitGetAsEntry ? i.webkitGetAsEntry() : null).filter(Boolean);
+  if (!items.length || !items.some(en => en.isDirectory)) return [...dt.files];
+  const out = [];
+  const walk = async en => {
+    if (en.isFile) { out.push(await new Promise((res, rej) => en.file(res, rej))); return; }
+    const rd = en.createReader();
+    while (true) {
+      const batch = await new Promise((res, rej) => rd.readEntries(res, rej));
+      if (!batch.length) break;
+      for (const x of batch) await walk(x);
+    }
+  };
+  for (const en of items) await walk(en);
+  return out;
+}
+drop.addEventListener("drop", async e => { e.preventDefault(); drop.classList.remove("over"); run(await filesFromDrop(e.dataTransfer)); });
+$("folder").addEventListener("change", e => { run(e.target.files); e.target.value = ""; });
 
 // ---------- install as app ----------
 (function () {
