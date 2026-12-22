@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৮টা (ফোল্ডার)</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৯টা</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -118,6 +118,7 @@
     </div>
     <div class="row" style="margin-top:10px;background:#eef6ff;border:1px solid #9fb0cc;border-radius:8px;padding:8px">
       <label><b>শেখানো কার্ড:</b> <select id="tplSel" style="font-size:15px"><option value="">ব্যবহার করবে না (নিজে বুঝে নেবে)</option></select></label>
+      <label class="smallbtn" style="background:#7b1fa2;color:#fff;cursor:pointer">🪄 একটা কার্ড দিয়ে নিজে শিখুক<input id="autoFile" type="file" hidden></label>
       <button id="teachBtn" class="smallbtn" style="background:#1f3b7a;color:#fff">🎯 নতুন কার্ড শেখান</button>
       <button id="tplDel" class="smallbtn">শেখানো কার্ড মুছুন</button>
       <span class="small">নিজে বুঝে পড়তে না পারলে: একবার কার্ডের ছবিতে চৌকো টেনে দেখিয়ে দিন কোথায় নাম, রোল, টোটাল আছে। তারপর সেই ধরনের সব কার্ড ওভাবেই পড়বে।</span>
@@ -1758,6 +1759,127 @@ $("teachBtn").addEventListener("click", () => {
   if (tState.pdf) tReadAll();
 });
 $("tClose").addEventListener("click", () => { $("teach").hidden = true; });
+// ---- learn a card by itself: find the printed labels (Name of the Student, Roll, Grand Total, Percentage, the subject table) and box their values
+async function ocrLines(pdf, pageNo, worker) {
+  const c = await renderBand(pdf, pageNo, 2400, 0, 1, true);
+  const W = c.width, H = c.height, lines = [];
+  await worker.setParameters({ tessedit_pageseg_mode: "3" });
+  const d = (await worker.recognize(c, {}, { blocks: true })).data;
+  c.width = c.height = 0;
+  (d.blocks || []).forEach(bl => bl.paragraphs.forEach(pa => pa.lines.forEach(li => {
+    const ws = li.words.map(w => ({ t: w.text.trim(), x0: w.bbox.x0 / W, x1: w.bbox.x1 / W, y0: w.bbox.y0 / H, y1: w.bbox.y1 / H })).filter(w => w.t);
+    if (ws.length) lines.push({ t: ws.map(w => w.t).join(" "), ws, x0: Math.min(...ws.map(w => w.x0)), x1: Math.max(...ws.map(w => w.x1)), y0: Math.min(...ws.map(w => w.y0)), y1: Math.max(...ws.map(w => w.y1)) });
+  })));
+  return lines.sort((a, z) => a.y0 - z.y0);
+}
+const padBox = (pg, x0, y0, x1, y1, px = 0.012, py = 0.006) => ({ pg, x: Math.max(0, x0 - px), y: Math.max(0, y0 - py), w: Math.min(1, x1 + px) - Math.max(0, x0 - px), h: Math.min(1, y1 + py) - Math.max(0, y0 - py) });
+// the value of a label: after it on the same line when a ":" stands between them, else just below the label word
+// pick(words) keeps only the words that make the value (e.g. the first number for a roll)
+function valueOf(lines, li, lab, pick, pg) {
+  const after = li.ws.filter(w => w.x0 >= lab.x1 - 0.002);
+  // a number right after the label ("Roll 1") needs no colon
+  const colon = /:$/.test(lab.t) || (after[0] && /^:/.test(after[0].t)) || (pick === pickNum && after[0] && /^\d{1,3}$/.test(after[0].t));
+  if (colon) {
+    const v = pick(after.filter(w => w.t !== ":").map(w => Object.assign({}, w, { t: w.t.replace(/^:/, "") })).filter(w => w.t));
+    if (v && v.length) return padBox(pg, v[0].x0, li.y0, Math.max(...v.map(w => w.x1)), li.y1);
+  }
+  const h = li.y1 - li.y0;
+  for (const l of lines.filter(l => l !== li && l.y0 > li.y1 - h * 0.3 && l.y0 < li.y1 + h * 3)) {
+    const ws = l.ws.filter(w => w.x1 > lab.x0 - 0.02 && w.x0 < lab.x0 + 0.3);
+    const v = ws.length ? pick(ws) : null;
+    if (v && v.length) return padBox(pg, v[0].x0, l.y0, Math.max(...v.map(w => w.x1)), l.y1);
+  }
+  return null;
+}
+const pickName = ws => { const v = []; for (const w of ws) { if (/^[A-Z][A-Z.'-]+$/.test(w.t)) v.push(w); else if (v.length) break; } return v.length ? v : null; };
+const pickNum = ws => { const w = ws.find(w => /^\d{1,3}$/.test(w.t)); return w ? [w] : null; };
+const pickTotal = ws => { const v = []; for (const w of ws) { if (/^[\d/()]+$/.test(w.t) || w.t === "/") v.push(w); else if (v.length) break; } return v.length && /\d{2,4}/.test(v.map(w => w.t).join("")) ? v : null; };
+const pickPct = ws => { const w = ws.find(w => /^\d{1,3}(\.\d+)?%$/.test(w.t)); return w ? [w] : null; };
+async function autoLearn(pdf, P, worker, say) {
+  const B = {};
+  for (let pg = 1; pg <= Math.min(P, pdf.numPages); pg++) {
+    if (B.name && B.roll && B.total && B.pct && B.subj) break;
+    say(`কার্ডের ${pg} নম্বর পাতা পড়ছে…`);
+    const L = await ocrLines(pdf, pg, worker);
+    const wordAt = (li, re) => { const i = li.ws.findIndex(w => re.test(w.t)); return i < 0 ? null : li.ws[i]; };
+    // the subject table first (its heading also says "Percentage", which must not be taken for the card's percentage)
+    let tableBot = -1;
+    if (!B.subj) {
+      const isMark = w => /^\d{1,3}(\.\d+)?%$/.test(w.t) || /^(AA|A\+|A|B\+|B|C|D|Ab)$/.test(w.t);
+      for (const hd of L.filter(l => /percentage|grade/i.test(l.t) && l.x1 > 0.6)) {
+        const h = hd.y1 - hd.y0, rows = [];
+        let last = hd.y1;
+        for (const l of L.filter(l => l.y0 > hd.y1 - h * 0.3)) {
+          if (/grand\s*total|=\s*summative|^result\b/i.test(l.t)) break;
+          if (l.y0 - last > h * 4) break;
+          if (l.ws.some(w => isMark(w) && w.x0 > 0.6)) { rows.push(l); last = l.y1; }
+          else if (l.x0 < 0.4) last = Math.max(last, Math.min(l.y1, last + h * 2.5));
+        }
+        // a last row with a much bigger number (or the word Total) is the class total row, not a subject
+        const big = r => Math.max(0, ...r.ws.filter(w => /^\d{1,4}$/.test(w.t)).map(w => +w.t));
+        if (rows.length >= 4) {
+          const lr = rows[rows.length - 1], others = Math.max(...rows.slice(0, -1).map(big));
+          if (/\btotal\b/i.test(lr.t) || big(lr) > others * 2) {
+            rows.pop();
+            if (!B.total) {
+              // only the grand total cell: the biggest number of the row and its "(full marks)" after it
+              const nums = lr.ws.map((w, i) => ({ w, i, v: /^\d{2,4}$/.test(w.t) ? +w.t : -1 })).filter(x => x.v >= 0).sort((a, z) => z.v - a.v);
+              const m = nums[0], nx = m ? lr.ws[m.i + 1] : null, cell = m ? [m.w].concat(nx && /^\(?\d{2,4}\)?$/.test(nx.t) && !/%/.test(nx.t) ? [nx] : []) : null;
+              B.total = cell ? padBox(pg, cell[0].x0, lr.y0, Math.max(...cell.map(w => w.x1)), lr.y1, 0.03, 0.008) : padBox(pg, lr.x0, lr.y0, lr.x1, lr.y1); const pw = lr.ws.filter(w => /%/.test(w.t)).pop(); if (pw && !B.pct) B.pct = padBox(pg, pw.x0, lr.y0, pw.x1, lr.y1); }
+          }
+        }
+        if (rows.length >= 3) {
+          const top = Math.min(hd.y0, ...L.filter(l => /subject|term|বিষয়/i.test(l.t) && l.y0 > hd.y0 - h * 4 && l.y0 <= hd.y1).map(l => l.y0));
+          B.subj = padBox(pg, Math.min(...rows.map(r => r.x0), hd.x0, 0.06), top, Math.max(...rows.map(r => r.x1), hd.x1), Math.max(...rows.map(r => r.y1)), 0.01, 0.008);
+          tableBot = B.subj.y + B.subj.h;
+          break;
+        }
+      }
+    } else if (B.subj.pg === pg) tableBot = B.subj.y + B.subj.h;
+    for (const li of L) {
+      const t = li.t;
+      if (!B.name && /student/i.test(t) && /name/i.test(t) && !/father|mother|guardian|subject/i.test(t)) {
+        const lab = wordAt(li, /^student'?s?:?$/i) || wordAt(li, /^name:?$/i); if (lab) { const b = valueOf(L, li, lab, pickName, pg); if (b) B.name = b; }
+      }
+      if (!B.roll && /\broll\b/i.test(t)) {
+        const r = li.ws.findIndex(w => /roll/i.test(w.t)); let lab = li.ws[r];
+        if (li.ws[r + 1] && /^no\.?\)?:?$/i.test(li.ws[r + 1].t)) lab = Object.assign({}, li.ws[r + 1], { x0: lab.x0 });
+        const b = valueOf(L, li, lab, pickNum, pg); if (b) B.roll = padBox(pg, b.x + 0.012, b.y + 0.006, b.x + b.w - 0.012, b.y + b.h - 0.006, 0.025, 0.01);
+      }
+      if (!B.total && /grand\s*total|total\s*marks|marks\s*obtained/i.test(t)) {
+        const lab = wordAt(li, /^(total|obtained):?$/i); if (lab) { const b = valueOf(L, li, Object.assign({}, lab, { x0: (wordAt(li, /^grand$/i) || lab).x0 }), pickTotal, pg); if (b) B.total = b; }
+      }
+      if (!B.pct && li.y0 > tableBot && /percentage/i.test(t)) {
+        const lab = wordAt(li, /^percentage:?$/i); if (lab) { const b = valueOf(L, li, lab, pickPct, pg); if (b) B.pct = b; }
+      }
+    }
+  }
+  return B;
+}
+$("autoFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  if (!(await isPdf(f))) { alert("এটা PDF নয়।"); return; }
+  $("teach").hidden = false;
+  tState.file = f; $("tFileName").textContent = f.name;
+  tState.pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+  const n = tState.pdf.numPages, perSet = +$("perStu").value;
+  const P = perSet > 0 ? perSet : (GROUP === "hi" ? 1 : (n % 6 === 0 ? 6 : n <= 10 ? n : 1));
+  $("tPer").value = P; $("tPg").value = 1;
+  const cm = f.name.match(/Class[-_ ]?([IVX]{1,4})(?![A-Za-z])/i);
+  $("tName").value = `${cm ? "Class " + cm[1].toUpperCase() + " " : ""}new card ${new Date().toLocaleDateString("en-GB")}`;
+  tState.boxes = {}; tState.field = "name"; tFieldsUI(); await tShowPage();
+  if (!tState.worker) { $("tRead").textContent = "পড়ার যন্ত্র চালু হচ্ছে…"; tState.worker = await makeWorker(t => { $("tRead").textContent = t; }); }
+  try {
+    const B = await autoLearn(tState.pdf, P, tState.worker, t => { $("tRead").textContent = "🪄 নিজে শিখছে: " + t; });
+    tState.boxes = B;
+    const got = TFIELDS.filter(x => B[x.k]).length, miss = TFIELDS.filter(x => x.k !== "school" && !B[x.k]).map(x => x.t);
+    const next = TFIELDS.find(x => !tState.boxes[x.k]); tState.field = next ? next.k : "name";
+    if (B.total) $("tPg").value = B.total.pg;
+    tFieldsUI(); await tShowPage(); await tReadAll();
+    $("tRead").innerHTML = `<b>🪄 নিজে খুঁজে পেয়েছে ${got}টা ঘর।</b> ${miss.length ? `<span style="color:#b00">পায়নি: ${esc(miss.join(", "))} — ওপরে সেই বোতাম টিপে শুধু ওটা টেনে দিন।</span>` : "সব পেয়েছে।"} রঙিন বাক্সগুলো দেখে মিলিয়ে নিন (অন্য পাতার বাক্স দেখতে ওপরের পাতা নম্বর বদলান)। ঠিক থাকলে <b>💾 সেভ করুন</b>।<br>` + $("tRead").innerHTML;
+  } catch (err) { $("tRead").textContent = "নিজে শিখতে পারল না: " + (err && err.message ? err.message : err) + " — বাক্সগুলো হাতে টেনে দিন।"; }
+});
 $("tFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   tState.file = f; $("tFileName").textContent = f.name;
