@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 22-12 সকাল ৯টা</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 23-12 চেকলিস্ট</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -862,6 +862,25 @@ function absInfo(s) {
   });
   return { list: out, any: out.length > 0, text: out.map(x => x.text).join("; "), en: out.map(x => x.all ? `${x.term}: all subjects` : x.text.replace(": ", ": ")).join("; ") };
 }
+// the checklist: every mark cell that is blank, 0 or AB, and whole subject rows that could not be found
+function checkList(cls) {
+  const list = students.filter(x => x.cls === cls && x.subj && x.subj.some(r => r.fl));
+  if (!list.length) return null;
+  // a column empty for nearly everyone is an exam not held yet — said once, not against every student
+  const cnt = {};
+  list.forEach(x => { const seen = new Set(); x.subj.forEach(r => (r.fl || []).forEach(f => { if (f.k === "ফাঁকা") seen.add(f.c); })); seen.forEach(c => cnt[c] = (cnt[c] || 0) + 1); });
+  const notHeld = Object.keys(cnt).filter(c => cnt[c] >= list.length * 0.9 && list.length >= 3);
+  const cs = classSubj(cls);
+  const rows = [];
+  students.filter(x => x.cls === cls).forEach(x => {
+    const items = [];
+    (x.subj || []).forEach((r, i) => (r.fl || []).forEach(f => { if (!(f.k === "ফাঁকা" && notHeld.includes(f.c))) items.push({ sub: subjName(cls, i, r.n), c: f.c, k: f.k }); }));
+    if (x.subj && x.subj.some(r => r.fl) && cs.n && x.subj.length < cs.n) items.push({ sub: `${cs.n - x.subj.length}টা বিষয়ের সারি`, c: "", k: "পড়া যায়নি / পুরো ফাঁকা" });
+    if (items.length) rows.push({ s: x, items });
+  });
+  return { rows, notHeld, checked: list.length };
+}
+const checkText = items => { const by = {}; items.forEach(it => (by[it.k] = by[it.k] || []).push(it.sub + (it.c ? " — " + it.c : ""))); return Object.keys(by).map(k => `${k}: ${by[k].join(", ")}`).join("; "); };
 const normSub = t => String(t || "").toUpperCase().replace(/[^A-Z]/g, "");
 // the class's usual subjects: the number most cards show, and those cards' names
 function classSubj(cls) {
@@ -1216,7 +1235,14 @@ function draw() {
   const nNo = mine.filter(s => promoOf(s) === "no").length, nLeft = mine.filter(s => promoOf(s) === "left").length, nAb = mine.filter(s => promoOf(s) === "absent").length;
   if (nNo || nLeft || nAb) w.push(`নতুন রোল পাবে না: উঠবে না ${nNo} জন, TC নিয়ে চলে গেছে ${nLeft} জন, পরীক্ষা দেয়নি ${nAb} জন।`);
   if (nr) w.push(nr + " জনের টোটাল, রোল বা সেকশন নেই, তাই তারা র‍্যাংকে নেই। লাল ঘরে বসিয়ে দিন।");
-  $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("");
+  $("warn").innerHTML = w.map(x => `<div>${esc(x)}</div>`).join("") + (() => {
+    const ck = checkList(activeCls);
+    if (!ck) return "";
+    const head = ck.rows.length ? `✅ চেকলিস্ট: ${ck.checked} জনের মধ্যে <b>${ck.rows.length} জনের</b> কার্ডে 0 / AB / ফাঁকা ঘর আছে — প্রিন্টের আগে দেখে নিন` : `✅ চেকলিস্ট: ${ck.checked} জনের কার্ডে কোনো 0 / AB / ফাঁকা ঘর নেই ✔`;
+    const nh = ck.notHeld.length ? `<div class="small">সবার কার্ডেই ফাঁকা (পরীক্ষা হয়তো হয়নি, তাই আলাদা করে ধরা হয়নি): ${esc(ck.notHeld.join(", "))}</div>` : "";
+    const body = ck.rows.map(r => `<tr><td>${esc(r.s.sec || "")}</td><td>${esc(r.s.roll ?? "")}</td><td>${esc(r.s.name || "")}</td><td>${esc(checkText(r.items))}</td></tr>`).join("");
+    return `<details style="margin-top:6px;background:#eef7ee;border:2px solid #2e7d32;border-radius:8px;padding:6px 10px"${ck.rows.length ? " open" : ""}><summary style="font-size:16px;cursor:pointer">${head}</summary>${nh}${ck.rows.length ? `<table style="margin-top:6px"><tr><th>Section</th><th>Roll</th><th>Name</th><th>কোথায়</th></tr>${body}</table>` : ""}</details>`;
+  })();
 
   // preview of the Excel — every cell can be made bold / aligned / highlighted / bigger; the same goes into the Excel
   const cell = (tag, key, col, val, isHead, isName) => {
@@ -1373,6 +1399,21 @@ async function downloadExcel() {
     ws.getCell(4 + top10(cls).length + 1, 1).value = "Equal totals share the same rank.";
     pageSetup(ws);
   }
+  // checklist: cells with 0, AB or nothing written
+  const ck = checkList(cls);
+  if (ck && ck.rows.length) {
+    const ws = wb.addWorksheet("Checklist", { views: [{ state: "frozen", ySplit: 3 }] });
+    ws.columns = [{ width: 9 }, { width: 8 }, { width: 28 }, { width: 22 }, { width: 22 }, { width: 14 }];
+    titleRow(ws, `Class ${cls}  —  Checklist before printing (0 / AB / blank cells)  —  ${year}`, 6);
+    ["Section", "Roll", "Name", "Subject", "Column", "Found"].forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
+    let r = 4;
+    ck.rows.sort((a, z) => String(a.s.sec).localeCompare(String(z.s.sec)) || (a.s.roll - z.s.roll)).forEach((x, n) => x.items.forEach(it => {
+      [x.s.sec, x.s.roll, x.s.name, it.sub, it.c, it.k === "ফাঁকা" ? "Blank" : it.k === "পড়া যায়নি / পুরো ফাঁকা" ? "Not read / blank row" : it.k].forEach((v, j) => styleCell(Object.assign(ws.getCell(r, j + 1), { value: v }), { bold: j < 2 || j === 5, align: j >= 2 && j <= 4 ? "left" : "center", size: 12, fill: n % 2 ? ZEBRA : null }));
+      r++;
+    }));
+    outline(ws, 3, 1, r - 1, 6);
+    pageSetup(ws);
+  }
   // which exams each student missed (from "Ab" on the cards)
   const absList = GROUP === "hi" ? groups.flatMap(g => byOldRoll(g.list)).filter(s => (absInfo(s) || {}).any) : [];
   if (absList.length) {
@@ -1502,7 +1543,7 @@ async function readSubjWords(pdf, pageNo, b, worker) {
     (d.blocks || []).forEach(bl => bl.paragraphs.forEach(pa => pa.lines.forEach(li => li.words.forEach(w => {
       const t = w.text.trim(); if (t) ws.push({ t, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, xc: (w.bbox.x0 + w.bbox.x1) / 2, yc: (w.bbox.y0 + w.bbox.y1) / 2 });
     }))));
-  } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); c.width = c.height = 0; }
+  } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); }
   const W = sw, hdr = re => ws.find(w => re.test(w.t));
   const hTot = hdr(/^total$/i), hPct = hdr(/^percent/i), hGr = hdr(/^grade$/i);
   const fullW = ws.find(w => /^\(\d{2,3}\)$/.test(w.t) && hTot && Math.abs(w.xc - hTot.xc) < 120);
@@ -1522,8 +1563,30 @@ async function readSubjWords(pdf, pageNo, b, worker) {
   const near = (r, hw, f) => hw ? r.ws.filter(f).sort((a, z) => Math.abs(a.xc - hw.xc) - Math.abs(z.xc - hw.xc))[0] : null;
   const numsLeft = ws.filter(w => w.yc > headY && isNum(w.t) && w.xc < W * 0.55).map(w => w.x0);
   const nameEdge = numsLeft.length ? Math.min(...numsLeft) - 10 : W * 0.28;
+  // ---- the grid of mark cells, to find cells that are blank, 0 or Ab
+  rows.sort((a, z) => a.yc - z.yc);
+  const isCell = t => isNum(t) || isPct(t) || isGr(t) || /^(ab|a6|ah)\.?$/i.test(t) || /^[-–—_]+$/.test(t) || /^\(?\d{1,3}\)?$/.test(t);
+  const rowOf = w => { let best = null, d = h * 1.2; rows.forEach(r => { const e = Math.abs(r.yc - w.yc); if (e < d) { d = e; best = r; } }); return best; };
+  const cellW = ws.filter(w => w.yc > headY && w.x0 >= nameEdge - 5 && isCell(w.t) && rowOf(w));
+  const xs = cellW.map(w => w.xc).sort((a, z) => a - z), groups = [];
+  xs.forEach(x => { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] < 55) g.push(x); else groups.push([x]); });
+  let cols = groups.map(g => ({ x: g.reduce((a, v) => a + v, 0) / g.length, rows: new Set(cellW.filter(w => g.includes(w.xc)).map(rowOf)).size }))
+    .filter(c => c.rows >= Math.max(2, rows.length * 0.5));
+  const headWs = ws.filter(w => w.yc <= headY + 5);
+  const TERMS = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"];
+  cols = cols.map((c, j) => {
+    const prev = cols[j - 1], next = cols[j + 1], half = Math.min(prev ? (c.x - prev.x) / 2 : 999, next ? (next.x - c.x) / 2 : 999, 140);
+    let name = "";
+    const ch = colHeads.findIndex(hw => Math.abs(hw.xc - c.x) < half);
+    if (ch >= 0 && colHeads.length === 6) name = TERMS[ch];
+    else if (hTot && Math.abs(hTot.xc - c.x) < half) name = "Total";
+    else if (hPct && Math.abs(hPct.xc - c.x) < half * 1.5) name = "Percentage";
+    else if (hGr && Math.abs(hGr.xc - c.x) < half) name = "Grade";
+    else name = headWs.filter(w => Math.abs(w.xc - c.x) < half && !/^\(?\d+\)?$/.test(w.t)).sort((a, z) => a.yc - z.yc).map(w => w.t).join(" ").slice(0, 24) || `কলাম ${j + 1}`;
+    return { x: c.x, half, name };
+  });
   const out = [];
-  rows.sort((a, z) => a.yc - z.yc).forEach((r, i) => {
+  rows.forEach((r, i) => {
     const pw = near(r, hPct, w => isPct(w.t)) || r.ws.find(w => isPct(w.t));
     const gw = near(r, hGr, w => isGr(w.t)) || r.ws.filter(w => isGr(w.t)).pop();
     const tw = near(r, hTot, w => isNum(w.t) && (!hTot || Math.abs(w.xc - hTot.xc) < 150));
@@ -1534,7 +1597,8 @@ async function readSubjWords(pdf, pageNo, b, worker) {
     let g = gw ? gw.t.toUpperCase() : null;
     if (pct == null && g == null) return;
     if (!pw && !tw && r.ws.length < 3) return;          // a lone letter between rows is a speck, not a subject
-    const top = i ? (rows[i - 1].yc + r.yc) / 2 : -1, bot = i < rows.length - 1 ? (rows[i + 1].yc + r.yc) / 2 : 1e9;
+    const gapUp = i ? r.yc - rows[i - 1].yc : (rows[1] ? rows[1].yc - r.yc : h * 3), gapDn = i < rows.length - 1 ? rows[i + 1].yc - r.yc : gapUp;
+    const top = r.yc - gapUp / 2, bot = r.yc + gapDn / 2;
     const nmw0 = ws.filter(w => w.x1 <= nameEdge && w.yc > Math.max(top, headY) && w.yc <= bot && /[A-Za-z]{2,}/.test(w.t))
       .sort((a, z) => (Math.abs(a.yc - z.yc) < h * 0.5 ? a.x0 - z.x0 : a.yc - z.yc)).map(w => w.t.replace(/[^A-Za-z&]/g, "")).filter(Boolean);
     const caps = nmw => nmw.filter(t => /^[A-Z&]{2,}$/.test(t));
@@ -1553,8 +1617,38 @@ async function readSubjWords(pdf, pageNo, b, worker) {
     const p = g === "Ab" ? 0 : g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : (pct != null ? pct : GRADES[g]);
     const row = { n: nm.replace(/[^A-Za-z]/g, "").length >= 3 ? nm : "Subject " + (out.length + 1), p, g };
     if (colHeads.length) row.ab = ab.sort((a, z) => a - z);
+    // each mark cell of this row: nothing written (or "-") = blank, 0, or Ab
+    if (cols.length >= 2) {
+      row.fl = [];
+      cols.forEach(c => {
+        const v = ws.filter(w => w.yc > Math.max(top, headY) && w.yc <= bot && Math.abs(w.xc - c.x) < c.half && isCell(w.t)).map(w => w.t);
+        const t = v.join("");
+        const k = !v.length || /^[-–—_]+$/.test(t) ? "ফাঁকা" : /^(ab|a6|ah)\.?$/i.test(t) ? "AB" : /^0+(\.0+)?%?$/.test(t) ? "0" : null;
+        if (k) row.fl.push({ c: c.name, k, cx: c.x, half: c.half, top, bot });
+      });
+    }
     out.push(row);
   });
+  // a "blank" may be a number the page reading missed: read that one cell alone, close up, before calling it blank
+  const blanks = out.flatMap(r => (r.fl || []).filter(f => f.k === "ফাঁকা").map(f => ({ r, f })));
+  if (blanks.length && blanks.length <= 40) {
+    await worker.setParameters({ tessedit_pageseg_mode: "7" });
+    try {
+      for (const { r, f } of blanks) {
+        const x0 = Math.max(0, f.cx - f.half * 0.85), x1 = Math.min(W, f.cx + f.half * 0.85), y0 = Math.max(0, f.top + 4), y1 = Math.min(c.height, f.bot - 4);
+        const cut = document.createElement("canvas"); cut.width = Math.round(x1 - x0) + 40; cut.height = Math.round(y1 - y0) + 40;
+        const g = cut.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cut.width, cut.height);
+        g.drawImage(c, x0, y0, x1 - x0, y1 - y0, 20, 20, x1 - x0, y1 - y0);
+        const t = (await worker.recognize(cut)).data.text.replace(/[^A-Za-z0-9.%+]/g, "");
+        cut.width = cut.height = 0;
+        if (/^(ab|a6|ah)$/i.test(t)) f.k = "AB";
+        else if (/^0+(\.0+)?%?$/.test(t)) f.k = "0";
+        else if (/\d|^(AA|A\+?|B\+?|C|D)$/.test(t)) f.k = null;          // something is written there after all
+      }
+    } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); }
+  }
+  out.forEach(r => { if (r.fl) r.fl = r.fl.filter(f => f.k).map(f => ({ c: f.c, k: f.k })); });
+  c.width = c.height = 0;
   return out;
 }
 // the taught subject box: cut it into its rows (by the white gaps) and read each row alone, so no row is skipped
