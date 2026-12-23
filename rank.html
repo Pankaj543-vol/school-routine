@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 23-12 চেকলিস্ট</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 23-12 দুপুর</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -105,6 +105,7 @@
     <div id="saved" class="savedbox"></div>
     <div class="row">
       <label class="filebtn">PDF বেছে নিন<input id="files" type="file" multiple hidden></label>
+      <label style="font-size:15px"><input type="checkbox" id="ckOn" checked> ✅ চেকলিস্টও বানাবে (0 / AB / ফাঁকা ঘর; সময় একটু বেশি লাগে)</label>
       <label class="filebtn" style="background:#5b3cc4">📁 পুরো ফোল্ডার দিন<input id="folder" type="file" webkitdirectory multiple hidden></label>
       <span class="small">একটা জোড়া PDF হোক বা ফোল্ডারে আলাদা আলাদা ছাত্রের PDF — দুটোই চলবে। Ctrl + A টিপে ফোল্ডারের সব PDF একসঙ্গে বাছা যায়।</span>
     </div>
@@ -864,18 +865,24 @@ function absInfo(s) {
 }
 // the checklist: every mark cell that is blank, 0 or AB, and whole subject rows that could not be found
 function checkList(cls) {
-  const list = students.filter(x => x.cls === cls && x.subj && x.subj.some(r => r.fl));
+  // items of a student: from the subject box reading (taught card) or from the checklist pass
+  const itemsOf = x => x.chk ? x.chk.map(it => ({ sub: it.sub, c: it.c, k: it.k })) : (x.subj || []).flatMap((r, i) => (r.fl || []).map(f => ({ sub: subjName(cls, i, r.n), c: f.c, k: f.k })));
+  const has = x => x.chk || (x.subj && x.subj.some(r => r.fl));
+  const list = students.filter(x => x.cls === cls && has(x));
   if (!list.length) return null;
   // a column empty for nearly everyone is an exam not held yet — said once, not against every student
   const cnt = {};
-  list.forEach(x => { const seen = new Set(); x.subj.forEach(r => (r.fl || []).forEach(f => { if (f.k === "ফাঁকা") seen.add(f.c); })); seen.forEach(c => cnt[c] = (cnt[c] || 0) + 1); });
+  list.forEach(x => { const seen = new Set(); itemsOf(x).forEach(f => { if (f.k === "ফাঁকা") seen.add(f.c); }); seen.forEach(c => cnt[c] = (cnt[c] || 0) + 1); });
   const notHeld = Object.keys(cnt).filter(c => cnt[c] >= list.length * 0.9 && list.length >= 3);
+  const wholeCnt = list.filter(x => itemsOf(x).some(f => f.k === "পুরো কলাম ফাঁকা")).length;
+  const wholeNotHeld = list.length >= 3 && wholeCnt >= list.length * 0.6;
+  if (wholeNotHeld) notHeld.push("যে কলামগুলো প্রায় সবার কার্ডে পুরো ফাঁকা (যেমন 3rd Phase / Term)");
   const cs = classSubj(cls);
   const rows = [];
   students.filter(x => x.cls === cls).forEach(x => {
-    const items = [];
-    (x.subj || []).forEach((r, i) => (r.fl || []).forEach(f => { if (!(f.k === "ফাঁকা" && notHeld.includes(f.c))) items.push({ sub: subjName(cls, i, r.n), c: f.c, k: f.k }); }));
-    if (x.subj && x.subj.some(r => r.fl) && cs.n && x.subj.length < cs.n) items.push({ sub: `${cs.n - x.subj.length}টা বিষয়ের সারি`, c: "", k: "পড়া যায়নি / পুরো ফাঁকা" });
+    if (!has(x)) return;
+    const items = itemsOf(x).filter(f => !(f.k === "ফাঁকা" && notHeld.includes(f.c)) && !(wholeNotHeld && f.k === "পুরো কলাম ফাঁকা"));
+    if (!x.chk && x.subj && x.subj.some(r => r.fl) && cs.n && x.subj.length < cs.n) items.push({ sub: `${cs.n - x.subj.length}টা বিষয়ের সারি`, c: "", k: "পড়া যায়নি / পুরো ফাঁকা" });
     if (items.length) rows.push({ s: x, items });
   });
   return { rows, notHeld, checked: list.length };
@@ -1357,7 +1364,7 @@ async function downloadExcel() {
     const idsL = showOld ? ids.concat([5]) : [], kL = idsL.length, R0 = showOld ? kL + 2 : 1;   // old-class block only if asked; then a gap; the new-roll block from column R0
     const hasRemark = list.some(x => upRemark(x));
     const idsR = [0, 1, 6].concat(ids.slice(2), [7], hasRemark ? [8] : []), kR = idsR.length;   // new roll, name, previous roll, total (D), percentage (, remark)
-    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 13, 1: 30, 6: 11, 2: 9, 3: 6, 7: 12, 8: 22 };
+    const W = { 0: 12, 1: 30, 2: 9, 3: 6, 5: 15 }, WR = { 0: 13, 1: 30, 6: 11, 2: 9, 3: 6, 7: 12, 8: 31 };
     ws.columns = showOld ? idsL.map(c => ({ width: W[c] })).concat([{ width: 3 }], idsR.map(c => ({ width: WR[c] }))) : idsR.map(c => ({ width: WR[c] }));
     titleRow(ws, `Class ${cls} Section ${sec}  —  Result ${year}  —  Promoted to Class ${next}`, showOld ? kL + 1 + kR : kR);
     const hL = { 0: `Class ${cls} Roll`, 1: "Name", 2: "Total", 3: "D", 5: "Remark" }, hR = { 0: `Class ${next} New Roll`, 1: "Name", 6: `Class ${cls} Roll`, 2: "Total", 3: "D", 7: "Percentage", 8: "Remark" };
@@ -1369,7 +1376,7 @@ async function downloadExcel() {
     for (let i = 0; i < n; i++) {
       const r = 4 + i, a = L[i], b = R[i];
       if (a && showOld) idsL.forEach((id, j) => { const c = ws.getCell(r, j + 1); c.value = val(a, true)[id] ?? ""; styleCell(c, { bold: id !== 1, size: id === 5 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if ((id === 3 || (id === 5 && c.value !== "Promoted")) && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|L|${a.roll}|${id}`); });
-      if (b) idsR.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1 && id !== 8, size: id === 8 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 8) c.alignment = Object.assign({}, c.alignment, { wrapText: true }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
+      if (b) idsR.forEach((id, j) => { const c = ws.getCell(r, R0 + j); c.value = val(b, false)[id] ?? ""; styleCell(c, { bold: id !== 1 && id !== 8, size: id === 8 ? 11 : 13, align: id === 1 ? "left" : "center", fill: i % 2 ? ZEBRA : null }); if (id === 8) c.alignment = Object.assign({}, c.alignment, { wrapText: false, shrinkToFit: true }); if (id === 3 && c.value) c.font = Object.assign({}, c.font, { color: { argb: "FFC00000" } }); fx(c, `${sec}|R|${b.roll}|${id}`); });
       ws.getRow(r).height = 21;
     }
     if (showOld) outline(ws, 3, 1, 3 + L.length, kL);
@@ -1408,7 +1415,7 @@ async function downloadExcel() {
     ["Section", "Roll", "Name", "Subject", "Column", "Found"].forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
     let r = 4;
     ck.rows.sort((a, z) => String(a.s.sec).localeCompare(String(z.s.sec)) || (a.s.roll - z.s.roll)).forEach((x, n) => x.items.forEach(it => {
-      [x.s.sec, x.s.roll, x.s.name, it.sub, it.c, it.k === "ফাঁকা" ? "Blank" : it.k === "পড়া যায়নি / পুরো ফাঁকা" ? "Not read / blank row" : it.k].forEach((v, j) => styleCell(Object.assign(ws.getCell(r, j + 1), { value: v }), { bold: j < 2 || j === 5, align: j >= 2 && j <= 4 ? "left" : "center", size: 12, fill: n % 2 ? ZEBRA : null }));
+      [x.s.sec, x.s.roll, x.s.name, it.sub, it.c, it.k === "ফাঁকা" ? "Blank" : it.k === "পুরো কলাম ফাঁকা" ? "Whole column blank" : it.k === "পড়া যায়নি / পুরো ফাঁকা" ? "Not read / blank row" : it.k].forEach((v, j) => styleCell(Object.assign(ws.getCell(r, j + 1), { value: v }), { bold: j < 2 || j === 5, align: j >= 2 && j <= 4 ? "left" : "center", size: 12, fill: n % 2 ? ZEBRA : null }));
       r++;
     }));
     outline(ws, 3, 1, r - 1, 6);
@@ -2427,9 +2434,140 @@ async function runFiles(files) {
   if (!partial.size) keepPdfs(files, bc, by, f => secFromName(f.name) || mode(out.filter(st => st.sec && String(st.file || "").startsWith(f.name)).map(st => st.sec)));
   save();
   draw();
+  try { await runChecklist(out.filter(st => !(st.subj && st.subj.some(r => r.fl))), files); save(); draw(); } catch (e) { console.warn("checklist", e); }
   $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।" +
     (oldYear.length ? ` Class ${bc}-এর আগের সালের (${[...new Set(oldYear.map(s => s.year))].join(", ")}) ফল মুছে নতুন ${by}-এর ফল বসানো হলো।` : "") + (partialNote ? " " + partialNote : "");
   busy = false;
+}
+// ---------- checklist pass: on each card's marks page, every mark table is looked at cell by cell (0 / AB / blank) ----------
+const CELL = t => /^\d{1,4}\/\d{2,4}$/.test(t) || /^\d{1,3}\(\d{1,3}\)$/.test(t) || /^[-–—]\(\d{1,3}\)$/.test(t) || /^\d{1,3}(\.\d+)?%?$/.test(t) || /^\(\d{1,4}\)$/.test(t) || /^(AA|A\+|A|B\+|B|C|D)$/.test(t) || /^(ab|a6|ah)\.?$/i.test(t) || /^[-–—_]+$/.test(t);
+// where the mark tables are on a marks page: runs of lines that each hold 3 or more marks
+async function findTables(pdf, pg, worker) {
+  const L = await ocrLines(pdf, pg, worker), boxes = [];
+  const isRow = l => l.ws.filter(w => CELL(w.t) && w.x0 > 0.25).length >= 3;
+  let blk = [];
+  const close = () => {
+    if (blk.length >= 3) {
+      const h = Math.min(...blk.map(l => l.y1 - l.y0));
+      const heads = L.filter(l => l.y1 <= blk[0].y0 + 1e-6 && l.y0 > blk[0].y0 - h * 6 && !isRow(l) && l.x1 > 0.3);
+      const top = heads.length ? Math.min(...heads.map(l => l.y0)) : blk[0].y0;
+      boxes.push(padBox(pg, 0.03, top, Math.max(...blk.map(l => l.x1)), Math.max(...blk.map(l => l.y1)), 0.012, 0.006));
+    }
+    blk = [];
+  };
+  L.forEach(l => {
+    if (isRow(l)) { const prev = blk[blk.length - 1]; if (prev && l.y0 - prev.y1 > (prev.y1 - prev.y0) * 4) close(); blk.push(l); }
+    else if (blk.length >= 3 && /summative|formative|evaluation|subject|phase|marks|term/i.test(l.t)) close();   // the next table's heading
+    else if (blk.length && l.x0 > 0.3 && l.y0 - blk[blk.length - 1].y1 > (blk[blk.length - 1].y1 - blk[blk.length - 1].y0) * 2.5) close();
+  });
+  close();
+  return boxes;
+}
+// one table: rows (by their marks), columns (where marks stand in most rows), then each row × column cell
+async function checkTable(pdf, pageNo, b, worker) {
+  const band = await renderBand(pdf, pageNo, 3200, Math.max(0, b.y - 0.002), Math.min(1, b.y + b.h + 0.002), true);
+  const sx = Math.max(0, Math.round((b.x - 0.002) * band.width)), sw = Math.min(band.width - sx, Math.round((b.w + 0.004) * band.width));
+  const c = document.createElement("canvas"); c.width = sw; c.height = band.height;
+  c.getContext("2d").drawImage(band, sx, 0, sw, band.height, 0, 0, sw, band.height);
+  band.width = band.height = 0;
+  const ws = [];
+  await worker.setParameters({ tessedit_pageseg_mode: "11" });
+  try {
+    const d = (await worker.recognize(c, {}, { blocks: true })).data;
+    (d.blocks || []).forEach(bl => bl.paragraphs.forEach(pa => pa.lines.forEach(li => li.words.forEach(w => {
+      const t = w.text.trim(); if (t) ws.push({ t, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1, xc: (w.bbox.x0 + w.bbox.x1) / 2, yc: (w.bbox.y0 + w.bbox.y1) / 2 });
+    }))));
+  } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); }
+  const W = sw, cells = ws.filter(w => CELL(w.t) && w.x0 > W * 0.22);
+  const hs = cells.map(w => w.y1 - w.y0).sort((a, z) => a - z), h = hs[Math.floor(hs.length / 2)] || 40;
+  // rows: marks at the same height; a heading row (Marks 30, (40), SE / IFA …) is not a data row
+  let rows = [];
+  cells.slice().sort((a, z) => a.yc - z.yc).forEach(w => { const r = rows.find(r => Math.abs(r.yc - w.yc) < h * 0.8); if (r) { r.ws.push(w); r.yc = r.ws.reduce((a, x) => a + x.yc, 0) / r.ws.length; } else rows.push({ yc: w.yc, ws: [w] }); });
+  const headish = r => ws.some(w => Math.abs(w.yc - r.yc) < h * 0.8 && w.x0 > W * 0.22 && /marks|^se$|ifa|s\.e|phase|term|total|percent|grade|^f\d|^\(\d+\)$/i.test(w.t)) && !r.ws.some(w => /%$/.test(w.t));
+  // the class "Total" row at the foot (e.g. 230 300 … 530/1200) is a sum, not marks to check
+  const totalRow = r => ws.some(w => Math.abs(w.yc - r.yc) < h * 0.8 && (/^\d{2,4}\/\d{3,4}$/.test(w.t) || /^total$/i.test(w.t)));
+  rows = rows.filter(r => r.ws.length >= 2 && !headish(r) && !totalRow(r) && ws.some(w => Math.abs(w.yc - r.yc) < h * 1.5 && w.x1 < W * 0.3 && /[A-Za-z]{2,}/.test(w.t)));
+  // heading lines read as stray digits sit above the first real row (one with 3 or more marks)
+  const first = rows.findIndex(r => r.ws.length >= 3);
+  if (first > 0) rows = rows.slice(first);
+  if (rows.length < 2) { c.width = c.height = 0; return []; }
+  const headY = Math.min(...rows.map(r => r.yc)) - h;
+  const xs = rows.flatMap(r => r.ws.map(w => w.xc)).sort((a, z) => a - z), groups = [];
+  xs.forEach(x => { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] < 55) g.push(x); else groups.push([x]); });
+  let cols = groups.map(g => ({ x: g.reduce((a, v) => a + v, 0) / g.length, n: rows.filter(r => r.ws.some(w => g.includes(w.xc))).length })).filter(cl => cl.n >= Math.max(2, rows.length * 0.5));
+  const headWs = ws.filter(w => w.yc < headY + h * 0.3);
+  cols = cols.map((cl, j) => {
+    const half = Math.min(j ? (cl.x - cols[j - 1].x) / 2 : 999, j < cols.length - 1 ? (cols[j + 1].x - cl.x) / 2 : 999, 140);
+    // keep only readable English heading words: F1A, 1st, S.E., Formative, Total …
+    const hw = headWs.filter(w => Math.abs(w.xc - cl.x) < half).sort((a, z) => a.yc - z.yc).map(w => w.t.replace(/[^A-Za-z0-9.+]/g, ""))
+      .filter(t => /^(F[\dIl][A-C]|S\.?E\.?|SE|IFA|\d(st|nd|rd|th)|Total|Percentage|Grade|Term|Phase|Formative|Summative|I{1,3})$/i.test(t));
+    const code = (hw.find(t => /^F[\dIl][A-C]$/i.test(t)) || "").replace(/^F[Il]/i, "F1").toUpperCase() || null;
+    const name = code || hw.filter((t, k) => hw.indexOf(t) === k).join(" ").slice(0, 26) || `কলাম ${j + 1}`;
+    return { x: cl.x, half, name };
+  });
+  const items = [];
+  rows.forEach((r, i) => {
+    const gapUp = i ? r.yc - rows[i - 1].yc : (rows[1] ? rows[1].yc - r.yc : h * 3), gapDn = i < rows.length - 1 ? rows[i + 1].yc - r.yc : gapUp;
+    const top = r.yc - Math.min(gapUp, h * 3) / 2, bot = r.yc + Math.min(gapDn, h * 3) / 2;
+    const nm = ws.filter(w => w.x1 < W * 0.3 && w.yc > top && w.yc <= bot && /[A-Za-z]{2,}/.test(w.t)).sort((a, z) => (Math.abs(a.yc - z.yc) < h * 0.5 ? a.x0 - z.x0 : a.yc - z.yc)).map(w => w.t.replace(/[^A-Za-z&]/g, "")).filter(t => t.length > 1);
+    const caps = nm.filter(t => /^[A-Z&]{3,}$/.test(t)), words = nm.filter(t => /^[A-Z][a-z]{2,}$/.test(t) && !/^(Language|First|Second|Third)$/.test(t));
+    const KNOWN = ["Bengali", "English", "Sanskrit", "Hindi", "Urdu", "Arabic", "Mathematics", "Science", "Geography", "History", "Art", "Health", "Physical", "Life", "Environment", "Computer", "Nepali", "Santali", "Work"];
+    const kn = KNOWN.filter(k => nm.some(t => t.toLowerCase().includes(k.toLowerCase())));
+    const sub = (kn.length ? kn.slice(0, 2) : caps.length ? caps : words.length ? words : nm).join(" ") || `সারি ${i + 1}`;
+    cols.forEach(cl => {
+      const v = ws.filter(w => w.yc > top && w.yc <= bot && Math.abs(w.xc - cl.x) < cl.half && CELL(w.t)).map(w => w.t), t = v.join("");
+      const k = !v.length || /^[-–—_]+(\(\d+\))?$/.test(t) ? "ফাঁকা" : /^(ab|a6|ah)\.?$/i.test(t) ? "AB" : /^0+(\.0+)?%?(\(\d+\))?$/.test(t) ? "0" : null;
+      if (k) items.push({ sub, c: cl.name, k, cx: cl.x, half: cl.half, top, bot, col: cl });
+    });
+  });
+  // a blank may be a number the reading missed: read the cell alone, close up
+  const bl = items.filter(it => it.k === "ফাঁকা" || it.k === "0");
+  if (bl.length && bl.length <= 40) {
+    await worker.setParameters({ tessedit_pageseg_mode: "7" });
+    try {
+      for (const it of bl) {
+        const x0 = Math.max(0, it.cx - it.half * 0.85), x1 = Math.min(W, it.cx + it.half * 0.85), y0 = Math.max(0, it.top + 4), y1 = Math.min(c.height, it.bot - 4);
+        if (x1 - x0 < 5 || y1 - y0 < 5) continue;
+        const cut = document.createElement("canvas"); cut.width = Math.round(x1 - x0) + 40; cut.height = Math.round(y1 - y0) + 40;
+        const g = cut.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cut.width, cut.height); g.drawImage(c, x0, y0, x1 - x0, y1 - y0, 20, 20, x1 - x0, y1 - y0);
+        const t = (await worker.recognize(cut)).data.text.replace(/[^A-Za-z0-9.%+]/g, ""); cut.width = cut.height = 0;
+        if (/^(ab|a6|ah)$/i.test(t)) it.k = "AB"; else if (/^0+(\.0+)?%?$/.test(t)) it.k = "0"; else if (/\d|^(AA|A\+?|B\+?|C|D)$/.test(t)) it.k = null;
+        else if (it.k === "0" && !t) it.k = "0";
+      }
+    } finally { await worker.setParameters({ tessedit_pageseg_mode: "3" }); }
+  }
+  c.width = c.height = 0;
+  // a column blank in every row of this card is one finding ("whole column"), not one per subject
+  const left = items.filter(it => it.k), out = [];
+  cols.forEach(cl => {
+    const bl = left.filter(it => it.col === cl && it.k === "ফাঁকা");
+    if (bl.length >= rows.length * 0.7 && rows.length >= 3) out.push({ sub: "সব বিষয়", c: cl.name, k: "পুরো কলাম ফাঁকা" });
+    else bl.forEach(it => out.push({ sub: it.sub, c: it.c, k: it.k }));
+    left.filter(it => it.col === cl && it.k !== "ফাঁকা").forEach(it => out.push({ sub: it.sub, c: it.c, k: it.k }));
+  });
+  return out;
+}
+// after reading: check every student of this batch (their cards are still in hand as the chosen files)
+async function runChecklist(list, files) {
+  if (!$("ckOn").checked || !list.length) return;
+  const byName = new Map(files.map(f => [f.name, f]));
+  const pref = parseInt($("pageNo").value, 10) || 3;
+  const jobs = list.map(st => { const m = String(st.file || "").match(/^(.*) — পাতা (\d+)$/); return { st, f: byName.get(m ? m[1] : st.file), pg: m ? +m[2] : null }; }).filter(j => j.f);
+  if (!jobs.length) return;
+  const w = await makeWorker(() => {});
+  let boxes = null, open = null, done = 0;
+  try {
+    for (const j of jobs) {
+      $("msg").textContent = `✅ চেকলিস্ট বানাচ্ছে (0 / AB / ফাঁকা ঘর খুঁজছে)… ${++done} / ${jobs.length} — পাতা বন্ধ করবেন না।`;
+      $("barIn").style.width = (done / jobs.length * 100) + "%";
+      if (!open || open.name !== j.f.name) { if (open) open.pdf.destroy(); open = { name: j.f.name, pdf: await pdfjsLib.getDocument({ data: await j.f.arrayBuffer() }).promise }; }
+      const pg = j.pg || Math.min(pref, open.pdf.numPages);
+      if (!boxes) { boxes = await findTables(open.pdf, pg, w); if (!boxes.length) { $("msg").textContent = "চেকলিস্ট: কার্ডে নম্বরের টেবিল খুঁজে পেল না।"; return; } }
+      const items = [];
+      for (const b of boxes) items.push(...await checkTable(open.pdf, pg, b, w));
+      j.st.chk = items;
+    }
+  } finally { if (open) open.pdf.destroy(); await w.terminate(); }
 }
 $("files").addEventListener("change", e => { run(e.target.files); e.target.value = ""; });
 const drop = $("drop");
