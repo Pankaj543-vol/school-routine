@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 23-12 রাত</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 26-12</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -1417,6 +1417,23 @@ async function downloadExcel() {
     });
     outline(ws, 3, 1, 3 + top10(cls).length, 6);
     ws.getCell(4 + top10(cls).length + 1, 1).value = "Equal totals share the same rank.";
+    pageSetup(ws);
+  }
+  // those who do not go up (Not Promoted, Left with TC, Did not appear): their own page, so the main list stays clean
+  const outList = groups.flatMap(g => byOldRoll(g.list)).filter(s => !isUp(s));
+  if (outList.length) {
+    const ws = wb.addWorksheet("Not Promoted", { views: [{ state: "frozen", ySplit: 3 }] });
+    const showD = !!ruleOf(cls);
+    const H = ["Section", `Class ${cls} Roll`, "Name", "Total", "Percentage"].concat(showD ? ["D"] : [], ["Remark"]);
+    ws.columns = [{ width: 9 }, { width: 11 }, { width: 30 }, { width: 9 }, { width: 12 }].concat(showD ? [{ width: 30 }] : [], [{ width: 20 }]);
+    titleRow(ws, `Class ${cls}  —  Result ${year}  —  Not promoted to Class ${nextOf(cls)}`, H.length);
+    H.forEach((t, i) => styleCell(Object.assign(ws.getCell(3, i + 1), { value: t }), { bold: true, fill: "FFFFE699" }));
+    outList.forEach((x, i) => {
+      const d = dInfo(x);
+      const vals = [x.sec, x.roll, x.name, x.total, pctText(x)].concat(showD ? [d && !d.unknown ? (d.n ? `${d.n} (${d.names.join(", ")})` : "0") : ""] : [], [PROMO_EN[promoOf(x)] || ""]);
+      vals.forEach((v, j) => { const c = Object.assign(ws.getCell(4 + i, j + 1), { value: v }); styleCell(c, { bold: j === 0 || j === 1 || j === vals.length - 1, align: j === 2 || (showD && j === 5) ? "left" : "center", size: 12, fill: i % 2 ? ZEBRA : null }); if (showD && j === 5) c.alignment = Object.assign({}, c.alignment, { wrapText: true }); });
+    });
+    outline(ws, 3, 1, 3 + outList.length, H.length);
     pageSetup(ws);
   }
   // checklist: cells with 0, AB or nothing written
