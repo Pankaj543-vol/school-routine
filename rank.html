@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 27-12 রাত</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 28-12</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -1689,6 +1689,7 @@ async function readSubjWords(pdf, pageNo, b, worker) {
   }
   out.forEach(r => { if (r.fl) r.fl = r.fl.filter(f => f.k).map(f => ({ c: f.c, k: f.k })); });
   c.width = c.height = 0;
+  out.terms = colHeads.length;
   return out;
 }
 // the taught subject box: cut it into its rows (by the white gaps) and read each row alone, so no row is skipped
@@ -2614,7 +2615,17 @@ async function runChecklist(list, files) {
       const pg = j.pg || Math.min(pref, open.pdf.numPages);
       if (!boxes) { boxes = await findTables(open.pdf, pg, w); if (!boxes.length) { $("msg").textContent = "চেকলিস্ট: কার্ডে নম্বরের টেবিল খুঁজে পেল না।"; return; } }
       const items = []; let nrow = 0;
-      for (const b of boxes) { const r = await checkTable(open.pdf, pg, b, w); items.push(...r); nrow = Math.max(nrow, r.rows || 0); }
+      for (const b of boxes) {
+        // a Class IX–XII style table (Term I/II/III × SE/IFA, Total, Percentage, Grade) is read by its rows' marks — two-line subject names stay one row
+        const sw = await readSubjWords(open.pdf, pg, b, w).catch(() => []);
+        if (sw.terms === 6 && sw.length >= 3 && sw.some(r => r.fl)) {
+          const known = (j.st.subj && j.st.subj.length === sw.length ? j.st.subj.map((x, i) => subjName(j.st.cls, i, x.n)) : null) || (classSubj(j.st.cls).names.length === sw.length ? classSubj(j.st.cls).names : null);
+          sw.forEach((r, i) => (r.fl || []).forEach(f => items.push({ sub: (/^Subject \d+$/.test(r.n) && known ? known[i] : r.n).replace(/\s+AND\s+ENVIRONMENT$/i, ""), c: f.c, k: f.k })));
+          nrow = Math.max(nrow, sw.length);
+          continue;
+        }
+        const r = await checkTable(open.pdf, pg, b, w); items.push(...r); nrow = Math.max(nrow, r.rows || 0);
+      }
       j.st.chk = items; j.st.chkRows = nrow;
     }
   } finally { if (open) open.pdf.destroy(); await w.terminate(); }
