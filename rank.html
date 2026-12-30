@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 30-12 লেখা-PDF</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 30-12 রাত IX</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -2493,14 +2493,15 @@ function sumCheck(flags, vals) {
 }
 // ---------- checklist from the PDF's own text (a PDF saved from the portal page with Ctrl+P → Save as PDF):
 // every number is there exactly, so nothing is guessed. Tables are found by their headings (F1A…F3C, 1st/2nd/3rd S.E., SE/IFA, Total, Percentage, Grade)
-function textChecklist(pt) {
+// the mark tables of a page, read from its text: [{ cols:[{xc,name}], rows:[{sub, vals:{col: text}}], empty:[names] }]
+function textTables(pt) {
   const its = pt.items.map(i => ({ t: i.str.trim(), x0: i.x0, x1: i.x1, y: i.y1, xc: (i.x0 + i.x1) / 2 })).filter(i => i.t);
   const HEAD = /^(F[1-3][ABC]|[123](st|nd|rd) S\.E\.|(SE|IFA)(\s*\(\d+\))?|Total(\s*\(?\d+\)?)?|Percentage|Grade)$/i;
   const starts = its.filter(i => /^(Subject|Name of the Subject)$/i.test(i.t) && i.x0 < 400).sort((a, z) => a.y - z.y);
-  const out = []; let rowsMax = 0;
   const TERMS = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"];
+  const tables = [];
   starts.forEach((st, si) => {
-    const legend = its.find(i => /^Ab\s*=\s*Absent|=\s*not entered|figures in \(/i.test(i.t) && i.y > st.y);
+    const legend = its.find(i => /^(Ab\s*=\s*Absent|SE\s*=\s*Summative)|=\s*not entered|figures in \(/i.test(i.t) && i.y > st.y);
     const end = Math.min(si + 1 < starts.length ? starts[si + 1].y - 60 : 1e9, legend ? legend.y - 5 : 1e9);
     let cols = its.filter(i => HEAD.test(i.t) && i.y > st.y - 140 && i.y < st.y + 90 && i.x0 > st.x1).sort((a, z) => a.xc - z.xc);
     if (cols.length < 2) return;
@@ -2509,42 +2510,76 @@ function textChecklist(pt) {
     const se = cols.filter(c => /^(SE|IFA)\b/i.test(c.t));
     cols = cols.map(c => ({ xc: c.xc, name: /^(SE|IFA)\b/i.test(c.t) && se.length === 6 ? TERMS[se.indexOf(c)] : /^total/i.test(c.t) ? "Total" : c.t }));
     const firstX = Math.min(...cols.map(c => c.xc)) - 90;
-    const isCellT = t => /^(\d{1,4}|\(\d{1,4}\)|\d{1,4}\s*\/\s*\d{2,4}|\d{1,3}(\.\d+)?%|AA|A\+|A|B\+|B|C|D|Ab|AB|-|–|—)$/.test(t);
-    const cells = its.filter(i => i.y > headBot + 5 && i.y < end && i.xc > firstX && isCellT(i.t));
-    // rows: marks at the same height
-    const rows = [];
-    cells.slice().sort((a, z) => a.y - z.y).forEach(c => { const r = rows.find(r => Math.abs(r.y - c.y) < 14); if (r) r.cs.push(c); else rows.push({ y: c.y, cs: [c] }); });
     const half = cols.length > 1 ? Math.min(...cols.slice(1).map((c, k) => c.xc - cols[k].xc)) / 2 : 80;
-    let n = 0;
+    const isCellT = t => /^(\d{1,4}|\(\d{1,4}\)|\d{1,4}\s*\/\s*\d{2,4}|\d{1,3}(\.\d+)?%|AA|A\+|A|B\+|B|C|D|Ab|AB|-|–|—)$/.test(t);
+    const colOf = x => { let k = -1, d = half; cols.forEach((c, j) => { const e = Math.abs(c.xc - x.xc); if (e < d) { d = e; k = j; } }); return k; };
+    const cells = its.filter(i => i.y > headBot + 5 && i.y < end && i.xc > firstX && isCellT(i.t));
+    let rows = [];
+    cells.slice().sort((a, z) => a.y - z.y).forEach(c => { const r = rows.find(r => Math.abs(r.y - c.y) < 14); if (r) r.cs.push(c); else rows.push({ y: c.y, cs: [c] }); });
+    // a two-line subject ("LIFE SCIENCE AND / ENVIRONMENT") may print its Total and Grade on the second line: join such a line to the row above
+    const merged = [];
     rows.forEach(r => {
-      const lab = its.filter(i => i.x1 < firstX + 40 && Math.abs(i.y - r.y) < 45 && /[A-Za-z]{2,}/.test(i.t)).sort((a, z) => (Math.abs(a.y - z.y) < 8 ? a.x0 - z.x0 : a.y - z.y)).map(i => i.t.replace(/^:\s*/, "")).join(" ");
-      if (/^total$|^total\b|মোট/i.test(lab) || r.cs.some(c => /\//.test(c.t))) return;     // the class total row is a sum, not marks
-      if (r.cs.length < 2) return;
-      n++;
-      const sub = lab.replace(/^(1st|2nd|3rd) Language\s*/i, "").replace(/\s+AND\s+ENVIRONMENT$/i, "").trim() || `সারি ${n}`;
-      cols.forEach(c => {
-        const v = r.cs.filter(x => Math.abs(x.xc - c.xc) < half).map(x => x.t).filter(t => !/^\(\d+\)$/.test(t));
-        const t = v.join(" ");
-        const k = !v.length || /^[-–—]$/.test(t) ? "ফাঁকা" : /^ab$/i.test(t) ? "AB" : /^0+(\.0+)?%?$/.test(t) ? "0" : null;
-        if (k) out.push({ sub, c: c.name, k });
-      });
+      const prev = merged[merged.length - 1];
+      const ks = new Set(r.cs.map(colOf).filter(k => k >= 0));
+      if (prev && r.y - prev.y < 50 && ![...ks].some(k => prev.ks.has(k)) && ks.size < cols.length / 2) { prev.cs.push(...r.cs); ks.forEach(k => prev.ks.add(k)); prev.y2 = r.y; }
+      else merged.push(Object.assign(r, { ks, y2: r.y }));
     });
-    // a subject line with no marks at all in the table (e.g. "1st Language" left empty)
-    const lastY = rows.length ? Math.max(...rows.map(r => r.y)) + 80 : end;
-    const labs = its.filter(i => i.x1 < firstX + 40 && i.y > headBot + 5 && i.y < Math.min(end, lastY) && /[A-Za-z]{3,}/.test(i.t) && !/^(total|subject|marks)/i.test(i.t) && !/^:/.test(i.t));
+    rows = merged;
+    const out = { cols, rows: [], empty: [] };
+    rows.forEach(r => {
+      const lab = its.filter(i => i.x1 < firstX + 40 && i.y > r.y - 45 && i.y < r.y2 + 45 && /[A-Za-z]{2,}/.test(i.t)).sort((a, z) => (Math.abs(a.y - z.y) < 8 ? a.x0 - z.x0 : a.y - z.y)).map(i => i.t.replace(/^:\s*/, "")).join(" ");
+      if (/^total\b|মোট/i.test(lab) || r.cs.some(c => /\//.test(c.t))) return;     // the class total row is a sum, not marks
+      if (r.cs.length < 2) return;
+      const vals = {};
+      cols.forEach((c, j) => { vals[c.name] = r.cs.filter(x => colOf(x) === j).map(x => x.t).filter(t => !/^\(\d+\)$/.test(t)).join(" "); });
+      out.rows.push({ sub: lab.replace(/^(1st|2nd|3rd) Language\s*/i, "").trim() || `সারি ${out.rows.length + 1}`, vals });
+    });
+    // a subject line with no marks at all (e.g. "1st Language" left empty)
+    const lastY = rows.length ? Math.max(...rows.map(r => r.y2)) + 80 : end;
     const seen = [];
-    labs.forEach(l => {
-      if (rows.some(r => Math.abs(r.y - l.y) < 45) || seen.some(y => Math.abs(y - l.y) < 30)) return;
+    its.filter(i => i.x1 < firstX + 40 && i.y > headBot + 5 && i.y < Math.min(end, lastY) && /[A-Za-z]{3,}/.test(i.t) && !/^(total|subject|marks)/i.test(i.t) && !/^:/.test(i.t)).forEach(l => {
+      if (rows.some(r => l.y > r.y - 45 && l.y < r.y2 + 45) || seen.some(y => Math.abs(y - l.y) < 30)) return;
       if (its.some(i => /^(total|মোট)/i.test(i.t) && Math.abs(i.y - l.y) < 30)) return;
       seen.push(l.y);
-      const name = its.filter(i => i.x1 < firstX + 40 && Math.abs(i.y - l.y) < 8 && /[A-Za-z]/.test(i.t)).sort((a, z) => a.x0 - z.x0).map(i => i.t).join(" ");
-      out.push({ sub: name.replace(/^(1st|2nd|3rd) Language\s*:?\s*/i, (m) => m.trim().replace(/:$/, "")).trim(), c: "সব ঘর", k: "ফাঁকা" });
-      n++;
+      out.empty.push(its.filter(i => i.x1 < firstX + 40 && Math.abs(i.y - l.y) < 8 && /[A-Za-z]/.test(i.t)).sort((a, z) => a.x0 - z.x0).map(i => i.t).join(" ").replace(/:$/, "").trim());
     });
-    rowsMax = Math.max(rowsMax, n);
+    tables.push(out);
+  });
+  return tables;
+}
+// checklist items from those tables: 0, AB, blank / "-" (not entered), and whole empty subject lines
+function textChecklist(pt) {
+  const tabs = textTables(pt);
+  if (!tabs.length) return null;
+  const out = []; let rowsMax = 0;
+  tabs.forEach(tb => {
+    tb.rows.forEach(r => tb.cols.forEach(c => {
+      const t = (r.vals[c.name] || "").trim();
+      const k = !t || /^[-–—]$/.test(t) ? "ফাঁকা" : /^ab$/i.test(t) ? "AB" : /^0+(\.0+)?%?$/.test(t) ? "0" : null;
+      if (k) out.push({ sub: r.sub.replace(/\s+AND\s+ENVIRONMENT$/i, ""), c: c.name, k });
+    }));
+    tb.empty.forEach(nm => out.push({ sub: nm, c: "সব ঘর", k: "ফাঁকা" }));
+    rowsMax = Math.max(rowsMax, tb.rows.length + tb.empty.length);
   });
   out.rows = rowsMax;
-  return starts.length ? out : null;
+  return out;
+}
+// subjects (for D and absence) from the text table that has Percentage / Grade
+function textSubjects(pt) {
+  const tb = textTables(pt).find(t => t.cols.some(c => /percent|grade/i.test(c.name)));
+  if (!tb || tb.rows.length < 3) return null;
+  const TERMS = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"];
+  return tb.rows.map(r => {
+    const pc = Object.keys(r.vals).find(k => /percent/i.test(k)), gc = Object.keys(r.vals).find(k => /grade/i.test(k));
+    const pm = (r.vals[pc] || "").match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+    let g = (r.vals[gc] || "").trim().toUpperCase() || null; if (g && !/^(AA|A\+|A|B\+|B|C|D|AB)$/.test(g)) g = null;
+    const pct = pm ? parseFloat(pm[1]) : null;
+    const p = g === "D" ? (pct != null ? Math.min(pct, 24) : 0) : pct != null ? pct : g ? GRADES[g] : null;
+    const row = { n: r.sub, p, g: g === "AB" ? "Ab" : g };
+    const ab = TERMS.map((t, k) => /^ab$/i.test((r.vals[t] || "").trim()) ? k : -1).filter(k => k >= 0);
+    if (TERMS.some(t => t in r.vals)) row.ab = ab;
+    return row;
+  }).concat(tb.empty.map(nm => ({ n: nm, p: null })));
 }
 // ---------- checklist pass: on each card's marks page, every mark table is looked at cell by cell (0 / AB / blank) ----------
 const CELL = t => /^\d{1,4}\/\d{2,4}$/.test(t) || /^\d{1,3}\(\d{1,3}\)$/.test(t) || /^[-–—]\(\d{1,3}\)$/.test(t) || /^\d{1,3}(\.\d+)?%?$/.test(t) || /^\(\d{1,4}\)$/.test(t) || /^(AA|A\+|A|B\+|B|C|D)$/.test(t) || /^(ab|a6|ah|ad|a8|a5|4b)\.?$/i.test(t) || /^[-–—_]+$/.test(t);
@@ -2663,7 +2698,8 @@ async function checkTable(pdf, pageNo, b, worker) {
 }
 // after reading: check every student of this batch (their cards are still in hand as the chosen files)
 async function runChecklist(list, files) {
-  if (!$("ckOn").checked || !list.length) return;
+  if (!list.length) return;
+  const ckOn = $("ckOn").checked;
   const byName = new Map(files.map(f => [f.name, f]));
   const pref = parseInt($("pageNo").value, 10) || 3;
   const jobs = list.map(st => { const m = String(st.file || "").match(/^(.*) — পাতা (\d+)$/); return { st, f: byName.get(m ? m[1] : st.file), pg: m ? +m[2] : null }; }).filter(j => j.f);
@@ -2678,8 +2714,11 @@ async function runChecklist(list, files) {
       if (!open || open.name !== j.f.name) { if (open) open.pdf.destroy(); open = { name: j.f.name, pdf: await pdfjsLib.getDocument({ data: await j.f.arrayBuffer() }).promise }; }
       const pg = j.pg || Math.min(pref, open.pdf.numPages);
       const pt = await pageText(open.pdf, pg);
+      // a PDF with real text: subjects (D, Ab) and the checklist come straight from it — exact
+      if (pt) { const ts = textSubjects(pt); if (ts && ts.length >= 3) j.st.subj = ts; }
       const tc = pt ? textChecklist(pt) : null;
-      if (tc) { j.st.chk = tc.map(x => ({ sub: x.sub, c: x.c, k: x.k })); j.st.chkRows = tc.rows; continue; }
+      if (tc) { if (ckOn) { j.st.chk = tc.map(x => ({ sub: x.sub, c: x.c, k: x.k })); j.st.chkRows = tc.rows; } continue; }
+      if (!ckOn) continue;
       if (j.st.subj && j.st.subj.some(r => r.fl)) continue;      // picture card already checked from the taught box
       if (!boxes) { boxes = await findTables(open.pdf, pg, w); if (!boxes.length) { $("msg").textContent = "চেকলিস্ট: কার্ডে নম্বরের টেবিল খুঁজে পেল না।"; return; } }
       const items = []; let nrow = 0;
