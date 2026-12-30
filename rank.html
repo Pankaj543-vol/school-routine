@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 30-12 রাত IX</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 30-12 রাত ১১টা</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -1505,7 +1505,8 @@ $("clsSel").addEventListener("change", () => {
 const TPLKEY = GK("resultRankTool.templates");
 const TFIELDS = [
   { k: "name", t: "নাম", c: "#1e8e3e" }, { k: "roll", t: "রোল", c: "#1a73e8" }, { k: "total", t: "টোটাল (যেমন 6 / 1400)", c: "#e8710a" },
-  { k: "pct", t: "শতকরা", c: "#9334e6" }, { k: "subj", t: "বিষয়ের শতকরা বা গ্রেড কলাম (D-এর জন্য)", c: "#d93025" }, { k: "school", t: "স্কুলের নাম", c: "#5f6368" }
+  { k: "pct", t: "শতকরা", c: "#9334e6" }, { k: "subj", t: "বিষয়ের শতকরা বা গ্রেড কলাম (D-এর জন্য)", c: "#d93025" }, { k: "school", t: "স্কুলের নাম", c: "#5f6368" },
+  { k: "chk1", t: "চেকলিস্টের নম্বর-টেবিল ১ (মাথাসহ)", c: "#0b8043" }, { k: "chk2", t: "চেকলিস্টের নম্বর-টেবিল ২ (থাকলে)", c: "#795548" }
 ];
 let templates = [];
 try { templates = JSON.parse(localStorage.getItem(TPLKEY) || "[]") || []; } catch (e) { templates = []; }
@@ -1812,6 +1813,7 @@ async function readTplCard(pdf, base, T, worker, file) {
     const b = T.boxes[f.k];
     if (!b) continue;
     if (f.k === "school" && ($("school").value.trim() || schoolTried)) continue;
+    if (f.k === "chk1" || f.k === "chk2") continue;        // checklist tables are read in the checklist pass
     got[f.k] = await readField(pdf, base + b.pg, b, worker, f.k);
   }
   if (got.school) { schoolTried = true; $("school").value = got.school; try { localStorage.setItem("resultRankTool.school", got.school); } catch (e) {} }
@@ -1873,6 +1875,12 @@ async function tReadAll() {
   for (const f of TFIELDS) {
     const b = tState.boxes[f.k];
     if (!b) continue;
+    if (f.k === "chk1" || f.k === "chk2") {
+      const tb = await textTableBox(tState.pdf, b.pg, b);
+      const items = tb ? textChecklist(null, [tb]) : null;
+      parts.push(`<span style="color:${f.c};font-weight:bold">${esc(f.t.split(" (")[0])}:</span> ` + (tb ? esc(`${tb.rows.length}টা বিষয়, ${tb.cols.length}টা কলাম (${tb.cols.map(c => c.name).join(", ")})` + (items && items.length ? ` — এই কার্ডে 0/AB/ফাঁকা: ${items.length}টা` : " — এই কার্ডে কোনো 0/AB/ফাঁকা নেই")) + " ✔" : "❌ পড়া গেল না (এই বোতাম শুধু Save as PDF করা লেখাওয়ালা PDF-এ কাজ করে)"));
+      continue;
+    }
     const v = await readField(tState.pdf, b.pg, b, tState.worker, f.k);
     let txt = "—";
     if (f.k === "total" && v) txt = v.total + (v.full ? " / " + v.full : "");
@@ -2547,9 +2555,67 @@ function textTables(pt) {
   });
   return tables;
 }
+// a taught table box (any layout): rows and columns come from where the marks stand, names from the heading above them
+async function textTableBox(pdf, pg, b) {
+  const pt = await pageText(pdf, pg);
+  if (!pt) return null;
+  const page = await pdf.getPage(pg), v1 = page.getViewport({ scale: 1 }), W = 1600, H = v1.height * 1600 / v1.width;
+  const X0 = b.x * W, X1 = (b.x + b.w) * W, Y0 = b.y * H, Y1 = (b.y + b.h) * H;
+  const its = pt.items.map(i => ({ t: i.str.trim(), x0: i.x0, x1: i.x1, y: i.y1, xc: (i.x0 + i.x1) / 2 })).filter(i => i.t && i.xc >= X0 && i.xc <= X1 && i.y >= Y0 && i.y <= Y1 + 4);
+  const isCellT = t => /^(\d{1,4}|\(\d{1,4}\)|\d{1,4}\s*\/\s*\d{2,4}|\d{1,3}(\.\d+)?%|AA|A\+|A|B\+|B|C|D|Ab|AB|-|–|—)$/.test(t);
+  // marks: cell-like pieces right of the subject names
+  const lefts = its.filter(i => /[A-Za-z]{3,}/.test(i.t)).map(i => i.x1);
+  const cand = its.filter(i => isCellT(i.t) && !/^\(\d+\)$/.test(i.t));
+  let rows = [];
+  cand.slice().sort((a, z) => a.y - z.y).forEach(c => { const r = rows.find(r => Math.abs(r.y - c.y) < 14); if (r) r.cs.push(c); else rows.push({ y: c.y, cs: [c] }); });
+  rows = rows.filter(r => r.cs.length >= 2);
+  if (rows.length < 2) return null;
+  // the first rows that are only "(40)" / "Marks 20" style numbers are heading: a data row has a label on its left
+  const labelOf = (y1, y2) => its.filter(i => i.y > y1 - 45 && i.y < y2 + 45 && /[A-Za-z]{2,}/.test(i.t) && !isCellT(i.t) && i.x1 < Math.min(...cand.map(c => c.x0)) + 40);
+  rows = rows.filter(r => labelOf(r.y, r.y).length);
+  if (rows.length < 2) return null;
+  const xs = rows.flatMap(r => r.cs.map(c => c.xc)).sort((a, z) => a - z), groups = [];
+  xs.forEach(x => { const g = groups[groups.length - 1]; if (g && x - g[g.length - 1] < 40) g.push(x); else groups.push([x]); });
+  let cols = groups.map(g => ({ xc: g.reduce((a, v) => a + v, 0) / g.length, n: rows.filter(r => r.cs.some(c => g.includes(c.xc))).length })).filter(c => c.n >= Math.max(2, rows.length * 0.4));
+  if (cols.length < 2) return null;
+  const top = Math.min(...rows.map(r => r.y)) - 8;
+  const half = Math.min(...cols.slice(1).map((c, k) => c.xc - cols[k].xc)) / 2;
+  const colOf = x => { let k = -1, d = half; cols.forEach((c, j) => { const e = Math.abs(c.xc - x.xc); if (e < d) { d = e; k = j; } }); return k; };
+  const head = its.filter(i => i.y < top && !/^\d+$/.test(i.t));
+  cols = cols.map((c, j) => ({ xc: c.xc, name: head.filter(h => Math.abs(h.xc - c.xc) < half).sort((a, z) => a.y - z.y).map(h => h.t).filter(t => !/^marks/i.test(t) && !/^\(\d+\)$/.test(t) && /[A-Za-z0-9]/.test(t)).slice(-1).join(" ") || `কলাম ${j + 1}` }));
+  // name columns SE/IFA by term when there are six
+  const seI = cols.map((c, j) => /^(SE|IFA)\b/i.test(c.name.split(" ").pop()) || /^(SE|IFA)\b/i.test(c.name) ? j : -1).filter(j => j >= 0);
+  if (seI.length === 6) { const T = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"]; seI.forEach((j, k) => cols[j].name = T[k]); }
+  cols.forEach(c => { if (/total/i.test(c.name)) c.name = "Total"; else if (/percent/i.test(c.name)) c.name = "Percentage"; else if (/grade/i.test(c.name)) c.name = "Grade"; });
+  // join a two-line subject's second line (Total / Grade printed lower) to its row
+  const merged = [];
+  rows.forEach(r => {
+    const prev = merged[merged.length - 1], ks = new Set(r.cs.map(colOf).filter(k => k >= 0));
+    if (prev && r.y - prev.y < 50 && ![...ks].some(k => prev.ks.has(k)) && ks.size < cols.length / 2) { prev.cs.push(...r.cs); ks.forEach(k => prev.ks.add(k)); prev.y2 = r.y; }
+    else merged.push(Object.assign(r, { ks, y2: r.y }));
+  });
+  const out = { cols, rows: [], empty: [] };
+  merged.forEach(r => {
+    const lab = labelOf(r.y, r.y2).sort((a, z) => (Math.abs(a.y - z.y) < 8 ? a.x0 - z.x0 : a.y - z.y)).map(i => i.t.replace(/^:\s*/, "")).join(" ");
+    if (/^total\b|মোট/i.test(lab) || r.cs.some(c => /\//.test(c.t))) return;
+    const vals = {};
+    cols.forEach((c, j) => { vals[c.name] = r.cs.filter(x => colOf(x) === j).map(x => x.t).join(" "); });
+    out.rows.push({ sub: lab.replace(/^(1st|2nd|3rd) Language\s*/i, "").trim() || `সারি ${out.rows.length + 1}`, vals });
+  });
+  // a subject line in the box with no marks at all
+  const minX = Math.min(...cand.map(c => c.x0)), seen = [];
+  const headEnd = Math.max(...its.filter(i => i.y < top + 5 && /^(Marks|Subject|Name of the Subject|SE|IFA|F[1-3][ABC]|[123](st|nd|rd)\s+(S\.E|Formative)|Total|Percentage|Grade|\(\d+\))/i.test(i.t)).map(i => i.y), Y0);
+  its.filter(i => i.y > headEnd + 5 && i.x1 < minX + 40 && /[A-Za-z]{3,}/.test(i.t) && !isCellT(i.t) && !/^(total|subject|marks|ab\s*=|se\s*=)/i.test(i.t) && !/^:/.test(i.t)).forEach(l => {
+    if (merged.some(r => l.y > r.y - 45 && l.y < r.y2 + 45) || seen.some(y => Math.abs(y - l.y) < 30)) return;
+    if (its.some(i => /^(total|মোট)/i.test(i.t) && Math.abs(i.y - l.y) < 30)) return;
+    seen.push(l.y);
+    out.empty.push(its.filter(i => i.x1 < minX + 40 && Math.abs(i.y - l.y) < 8 && /[A-Za-z]/.test(i.t)).sort((a, z) => a.x0 - z.x0).map(i => i.t).join(" ").replace(/:$/, "").trim());
+  });
+  return out.rows.length >= 2 ? out : null;
+}
 // checklist items from those tables: 0, AB, blank / "-" (not entered), and whole empty subject lines
-function textChecklist(pt) {
-  const tabs = textTables(pt);
+function textChecklist(pt, given) {
+  const tabs = given || textTables(pt);
   if (!tabs.length) return null;
   const out = []; let rowsMax = 0;
   tabs.forEach(tb => {
@@ -2565,8 +2631,8 @@ function textChecklist(pt) {
   return out;
 }
 // subjects (for D and absence) from the text table that has Percentage / Grade
-function textSubjects(pt) {
-  const tb = textTables(pt).find(t => t.cols.some(c => /percent|grade/i.test(c.name)));
+function textSubjects(pt, given) {
+  const tb = (given || textTables(pt)).find(t => t.cols.some(c => /percent|grade/i.test(c.name)));
   if (!tb || tb.rows.length < 3) return null;
   const TERMS = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"];
   return tb.rows.map(r => {
@@ -2700,6 +2766,7 @@ async function checkTable(pdf, pageNo, b, worker) {
 async function runChecklist(list, files) {
   if (!list.length) return;
   const ckOn = $("ckOn").checked;
+  const TPL = $("tplSel").value !== "" ? templates[+$("tplSel").value] : null;
   const byName = new Map(files.map(f => [f.name, f]));
   const pref = parseInt($("pageNo").value, 10) || 3;
   const jobs = list.map(st => { const m = String(st.file || "").match(/^(.*) — পাতা (\d+)$/); return { st, f: byName.get(m ? m[1] : st.file), pg: m ? +m[2] : null }; }).filter(j => j.f);
@@ -2714,9 +2781,18 @@ async function runChecklist(list, files) {
       if (!open || open.name !== j.f.name) { if (open) open.pdf.destroy(); open = { name: j.f.name, pdf: await pdfjsLib.getDocument({ data: await j.f.arrayBuffer() }).promise }; }
       const pg = j.pg || Math.min(pref, open.pdf.numPages);
       const pt = await pageText(open.pdf, pg);
+      // a taught card with checklist table boxes: those boxes are read (works for any layout); else the tables are found by their headings
+      let given = null;
+      if (pt && TPL && TPL.cls === j.st.cls && (TPL.boxes.chk1 || TPL.boxes.chk2)) {
+        // card's first page: a taught-card reading names it; otherwise it names the total's page
+        const base = j.st.fixed ? pg - 1 : pg - (TPL.boxes.total ? TPL.boxes.total.pg : pref);
+        given = [];
+        for (const k of ["chk1", "chk2"]) { const b = TPL.boxes[k]; if (b) { const tb = await textTableBox(open.pdf, base + b.pg, b); if (tb) given.push(tb); } }
+        if (!given.length) given = null;
+      }
       // a PDF with real text: subjects (D, Ab) and the checklist come straight from it — exact
-      if (pt) { const ts = textSubjects(pt); if (ts && ts.length >= 3) j.st.subj = ts; }
-      const tc = pt ? textChecklist(pt) : null;
+      if (pt) { const ts = textSubjects(pt, given); if (ts && ts.length >= 3) j.st.subj = ts; }
+      const tc = pt ? textChecklist(pt, given) : null;
       if (tc) { if (ckOn) { j.st.chk = tc.map(x => ({ sub: x.sub, c: x.c, k: x.k })); j.st.chkRows = tc.rows; } continue; }
       if (!ckOn) continue;
       if (j.st.subj && j.st.subj.some(r => r.fl)) continue;      // picture card already checked from the taught box
