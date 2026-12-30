@@ -83,7 +83,7 @@
 </style>
 <header>
   <button id="instBtn" class="instbtn" style="display:none">📲 Install — অ্যাপ হিসেবে বসান</button>
-  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 28-12 রাত ১২টা</span></h1>
+  <h1>Result Rank Tool — রেজাল্ট থেকে র‍্যাংক ও নতুন রোল <span id="ver" style="font-size:14px;font-weight:normal;background:#e8f0fe;color:#1d4ed8;padding:2px 8px;border-radius:6px">সংস্করণ 30-12 লেখা-PDF</span></h1>
   <div class="gtabs"><a href="?g=lo" id="gLo">Class V – VIII<br><small>৬ পাতার কার্ড</small></a><a href="?g=hi" id="gHi">Class IX – XII<br><small>১ পাতার কার্ড</small></a></div>
   <p>পোর্টালের Holistic Progress Report Card (PDF) থেকে টোটাল পড়ে র‍্যাংক বের করে, র‍্যাংকটাই নতুন ক্লাসের রোল।</p>
   <div id="instHelp"><b>এভাবে বসান:</b><br>
@@ -2469,7 +2469,7 @@ async function runFiles(files) {
   if (!partial.size) keepPdfs(files, bc, by, f => secFromName(f.name) || mode(out.filter(st => st.sec && String(st.file || "").startsWith(f.name)).map(st => st.sec)));
   save();
   draw();
-  try { await runChecklist(out.filter(st => !(st.subj && st.subj.some(r => r.fl))), files); save(); draw(); } catch (e) { console.warn("checklist", e); }
+  try { await runChecklist(out, files); save(); draw(); } catch (e) { console.warn("checklist", e); }
   $("msg").textContent = "শেষ হয়েছে। নিচে মিলিয়ে নিয়ে Excel নামান। ফল এই কম্পিউটারে জমা থাকল।" +
     (oldYear.length ? ` Class ${bc}-এর আগের সালের (${[...new Set(oldYear.map(s => s.year))].join(", ")}) ফল মুছে নতুন ${by}-এর ফল বসানো হলো।` : "") + (partialNote ? " " + partialNote : "");
   busy = false;
@@ -2490,6 +2490,61 @@ function sumCheck(flags, vals) {
   if (tot - sum > 0) return flags.filter(f => !sus.includes(f));
   if (tot === sum) sus.forEach(f => { f.sure = true; });   // the marks add up exactly to the Total: this 0 / blank is real, no close-up needed
   return flags;
+}
+// ---------- checklist from the PDF's own text (a PDF saved from the portal page with Ctrl+P → Save as PDF):
+// every number is there exactly, so nothing is guessed. Tables are found by their headings (F1A…F3C, 1st/2nd/3rd S.E., SE/IFA, Total, Percentage, Grade)
+function textChecklist(pt) {
+  const its = pt.items.map(i => ({ t: i.str.trim(), x0: i.x0, x1: i.x1, y: i.y1, xc: (i.x0 + i.x1) / 2 })).filter(i => i.t);
+  const HEAD = /^(F[1-3][ABC]|[123](st|nd|rd) S\.E\.|(SE|IFA)(\s*\(\d+\))?|Total(\s*\(?\d+\)?)?|Percentage|Grade)$/i;
+  const starts = its.filter(i => /^(Subject|Name of the Subject)$/i.test(i.t) && i.x0 < 400).sort((a, z) => a.y - z.y);
+  const out = []; let rowsMax = 0;
+  const TERMS = ["Term I SE", "Term I IFA", "Term II SE", "Term II IFA", "Term III SE", "Term III IFA"];
+  starts.forEach((st, si) => {
+    const legend = its.find(i => /^Ab\s*=\s*Absent|=\s*not entered|figures in \(/i.test(i.t) && i.y > st.y);
+    const end = Math.min(si + 1 < starts.length ? starts[si + 1].y - 60 : 1e9, legend ? legend.y - 5 : 1e9);
+    let cols = its.filter(i => HEAD.test(i.t) && i.y > st.y - 140 && i.y < st.y + 90 && i.x0 > st.x1).sort((a, z) => a.xc - z.xc);
+    if (cols.length < 2) return;
+    // the heading ends at its last non-number line ("Marks 20", "(40)") — a marks row just below must not count as heading
+    const headBot = Math.max(...its.filter(i => i.y > st.y - 140 && i.y < st.y + 90 && i.x0 > st.x1 && !/^\d/.test(i.t) && !/^(AA|A\+|A|B\+|B|C|D|Ab|-)$/.test(i.t)).map(i => i.y), st.y);
+    const se = cols.filter(c => /^(SE|IFA)\b/i.test(c.t));
+    cols = cols.map(c => ({ xc: c.xc, name: /^(SE|IFA)\b/i.test(c.t) && se.length === 6 ? TERMS[se.indexOf(c)] : /^total/i.test(c.t) ? "Total" : c.t }));
+    const firstX = Math.min(...cols.map(c => c.xc)) - 90;
+    const isCellT = t => /^(\d{1,4}|\(\d{1,4}\)|\d{1,4}\s*\/\s*\d{2,4}|\d{1,3}(\.\d+)?%|AA|A\+|A|B\+|B|C|D|Ab|AB|-|–|—)$/.test(t);
+    const cells = its.filter(i => i.y > headBot + 5 && i.y < end && i.xc > firstX && isCellT(i.t));
+    // rows: marks at the same height
+    const rows = [];
+    cells.slice().sort((a, z) => a.y - z.y).forEach(c => { const r = rows.find(r => Math.abs(r.y - c.y) < 14); if (r) r.cs.push(c); else rows.push({ y: c.y, cs: [c] }); });
+    const half = cols.length > 1 ? Math.min(...cols.slice(1).map((c, k) => c.xc - cols[k].xc)) / 2 : 80;
+    let n = 0;
+    rows.forEach(r => {
+      const lab = its.filter(i => i.x1 < firstX + 40 && Math.abs(i.y - r.y) < 45 && /[A-Za-z]{2,}/.test(i.t)).sort((a, z) => (Math.abs(a.y - z.y) < 8 ? a.x0 - z.x0 : a.y - z.y)).map(i => i.t.replace(/^:\s*/, "")).join(" ");
+      if (/^total$|^total\b|মোট/i.test(lab) || r.cs.some(c => /\//.test(c.t))) return;     // the class total row is a sum, not marks
+      if (r.cs.length < 2) return;
+      n++;
+      const sub = lab.replace(/^(1st|2nd|3rd) Language\s*/i, "").replace(/\s+AND\s+ENVIRONMENT$/i, "").trim() || `সারি ${n}`;
+      cols.forEach(c => {
+        const v = r.cs.filter(x => Math.abs(x.xc - c.xc) < half).map(x => x.t).filter(t => !/^\(\d+\)$/.test(t));
+        const t = v.join(" ");
+        const k = !v.length || /^[-–—]$/.test(t) ? "ফাঁকা" : /^ab$/i.test(t) ? "AB" : /^0+(\.0+)?%?$/.test(t) ? "0" : null;
+        if (k) out.push({ sub, c: c.name, k });
+      });
+    });
+    // a subject line with no marks at all in the table (e.g. "1st Language" left empty)
+    const lastY = rows.length ? Math.max(...rows.map(r => r.y)) + 80 : end;
+    const labs = its.filter(i => i.x1 < firstX + 40 && i.y > headBot + 5 && i.y < Math.min(end, lastY) && /[A-Za-z]{3,}/.test(i.t) && !/^(total|subject|marks)/i.test(i.t) && !/^:/.test(i.t));
+    const seen = [];
+    labs.forEach(l => {
+      if (rows.some(r => Math.abs(r.y - l.y) < 45) || seen.some(y => Math.abs(y - l.y) < 30)) return;
+      if (its.some(i => /^(total|মোট)/i.test(i.t) && Math.abs(i.y - l.y) < 30)) return;
+      seen.push(l.y);
+      const name = its.filter(i => i.x1 < firstX + 40 && Math.abs(i.y - l.y) < 8 && /[A-Za-z]/.test(i.t)).sort((a, z) => a.x0 - z.x0).map(i => i.t).join(" ");
+      out.push({ sub: name.replace(/^(1st|2nd|3rd) Language\s*:?\s*/i, (m) => m.trim().replace(/:$/, "")).trim(), c: "সব ঘর", k: "ফাঁকা" });
+      n++;
+    });
+    rowsMax = Math.max(rowsMax, n);
+  });
+  out.rows = rowsMax;
+  return starts.length ? out : null;
 }
 // ---------- checklist pass: on each card's marks page, every mark table is looked at cell by cell (0 / AB / blank) ----------
 const CELL = t => /^\d{1,4}\/\d{2,4}$/.test(t) || /^\d{1,3}\(\d{1,3}\)$/.test(t) || /^[-–—]\(\d{1,3}\)$/.test(t) || /^\d{1,3}(\.\d+)?%?$/.test(t) || /^\(\d{1,4}\)$/.test(t) || /^(AA|A\+|A|B\+|B|C|D)$/.test(t) || /^(ab|a6|ah|ad|a8|a5|4b)\.?$/i.test(t) || /^[-–—_]+$/.test(t);
@@ -2613,7 +2668,8 @@ async function runChecklist(list, files) {
   const pref = parseInt($("pageNo").value, 10) || 3;
   const jobs = list.map(st => { const m = String(st.file || "").match(/^(.*) — পাতা (\d+)$/); return { st, f: byName.get(m ? m[1] : st.file), pg: m ? +m[2] : null }; }).filter(j => j.f);
   if (!jobs.length) return;
-  const w = await makeWorker(() => {});
+  let wk = null;
+  const w = { setParameters: async (...a) => (wk = wk || await makeWorker(() => {})).setParameters(...a), recognize: async (...a) => (wk = wk || await makeWorker(() => {})).recognize(...a), terminate: async () => { if (wk) await wk.terminate(); } };   // the picture reader starts only if a page has no text
   let boxes = null, open = null, done = 0;
   try {
     for (const j of jobs) {
@@ -2621,6 +2677,10 @@ async function runChecklist(list, files) {
       $("barIn").style.width = (done / jobs.length * 100) + "%";
       if (!open || open.name !== j.f.name) { if (open) open.pdf.destroy(); open = { name: j.f.name, pdf: await pdfjsLib.getDocument({ data: await j.f.arrayBuffer() }).promise }; }
       const pg = j.pg || Math.min(pref, open.pdf.numPages);
+      const pt = await pageText(open.pdf, pg);
+      const tc = pt ? textChecklist(pt) : null;
+      if (tc) { j.st.chk = tc.map(x => ({ sub: x.sub, c: x.c, k: x.k })); j.st.chkRows = tc.rows; continue; }
+      if (j.st.subj && j.st.subj.some(r => r.fl)) continue;      // picture card already checked from the taught box
       if (!boxes) { boxes = await findTables(open.pdf, pg, w); if (!boxes.length) { $("msg").textContent = "চেকলিস্ট: কার্ডে নম্বরের টেবিল খুঁজে পেল না।"; return; } }
       const items = []; let nrow = 0;
       for (const b of boxes) {
